@@ -6,6 +6,7 @@
 #
 # scope 一览（按"你改了什么"选）：
 #   docs     仅文档/CHANGELOG/README                → 代码质量守卫（含 CHANGELOG 批次结构）
+#   agent    agent/ 适配层（Session/工具/stdio MCP）    → Agent 单测（不需服务）
 #   registry kernel/registry.py · kernel/signatures.py → 命令注册表 + 签名表
 #   kernel2d 2D 内核（commands/conics/…）            → 2D 内核矩阵
 #   api2d    server/*.py 的 2D 端点                  → 2D API 矩阵（需服务）
@@ -14,7 +15,7 @@
 #   api3d    3D 端点                                 → 3D API 矩阵（需服务）
 #   ui3d     3D 前端（render3d/scene3d/tools3d…）    → 模块边界 + 3D 浏览器矩阵（需服务）
 #   core     容差/模块/会话这类"全局约束"             → 容差 + 模块边界 + 会话隔离（会话需服务）
-#   quick    「改了代码但没碰 3D」的常用组合          → registry + kernel2d + core + quality
+#   quick    「改了代码但没碰 3D」的常用组合          → registry + kernel2d + core + docs + agent
 #   all      全量 11 步（= run_all_detection.sh，提交前必跑）
 #
 # 纪律：**迭代用小范围，提交前必须 `all` 并看到「全部检测通过」**（SOUL.md 铁律）。
@@ -46,6 +47,8 @@ run_scope() {
   case "$1" in
     docs)
       step "代码质量（文档/CHANGELOG 结构守卫）" "$PY" -B devtools/test_quality.py ;;
+    agent)
+      step "Agent 适配层（Session/工具/stdio MCP）" "$PY" -B devtools/test_agent.py ;;
     registry)
       step "命令注册表 + 参数签名表" "$PY" -B devtools/test_registry.py ;;
     kernel2d)
@@ -73,7 +76,8 @@ run_scope() {
       run_scope registry
       run_scope kernel2d
       run_scope core
-      run_scope docs ;;
+      run_scope docs
+      run_scope agent ;;
     all)
       step "全量 11 步（run_all_detection.sh）" bash devtools/run_all_detection.sh
       tail -n 4 /tmp/_scope_step.log | sed 's/^/       /' ;;

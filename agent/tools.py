@@ -1,0 +1,178 @@
+"""MCP tool 调度：参数校验 + 统一 Envelope + 稳定错误码。"""
+
+from __future__ import annotations
+
+import sys
+import traceback
+from typing import Any, Callable, Dict, List, Optional
+
+from .errors import AgentError
+from .schema import TOOL_DEFS
+from .session import AgentSession
+
+TOOL_NAMES = [t["name"] for t in TOOL_DEFS]
+
+
+def _reject_unknown(args: Dict[str, Any], allowed: List[str]) -> None:
+    extra = sorted(set(args) - set(allowed))
+    if extra:
+        raise AgentError("E_BAD_ARGS", "未知参数: " + ", ".join(extra),
+                         hint="允许: " + ", ".join(allowed))
+
+
+def _need_str(args: Dict[str, Any], key: str) -> str:
+    value = args.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise AgentError("E_BAD_ARGS", "%s 必须是非空字符串" % key)
+    return value
+
+
+def _opt_bool(args: Dict[str, Any], key: str, default: bool = False) -> bool:
+    value = args.get(key, default)
+    if not isinstance(value, bool):
+        raise AgentError("E_BAD_ARGS", "%s 必须是布尔值" % key)
+    return value
+
+
+def _opt_int(args: Dict[str, Any], key: str, default: int) -> int:
+    value = args.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise AgentError("E_BAD_ARGS", "%s 必须是整数" % key)
+    return value
+
+
+def _opt_str_list(args: Dict[str, Any], key: str) -> Optional[List[str]]:
+    value = args.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
+        raise AgentError("E_BAD_ARGS", "%s 必须是字符串数组" % key)
+    return value
+
+
+def _tool_session(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, [])
+    return session.status()
+
+
+def _tool_apply(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["command", "dry_run"])
+    return session.apply(_need_str(args, "command"), _opt_bool(args, "dry_run"))
+
+
+def _tool_batch(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["commands", "script", "atomic", "dry_run"])
+    has_list = "commands" in args
+    has_script = "script" in args
+    if has_list == has_script:
+        raise AgentError("E_BAD_ARGS", "commands 与 script 必须二选一")
+    payload = args["script"] if has_script else args["commands"]
+    return session.batch(payload, _opt_bool(args, "atomic", True), _opt_bool(args, "dry_run"))
+
+
+def _tool_validate(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["commands", "script"])
+    if "commands" not in args and "script" not in args:
+        raise AgentError("E_BAD_ARGS", "需要 commands 或 script")
+    payload = args.get("script") if "script" in args else args.get("commands")
+    return session.validate(payload)
+
+
+def _tool_inspect(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["labels", "include"])
+    labels = _opt_str_list(args, "labels")
+    include = _opt_str_list(args, "include")
+    return session.inspect(labels, include)
+
+
+def _tool_trace(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["include_styles"])
+    return session.trace(_opt_bool(args, "include_styles"))
+
+
+def _tool_move(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["label", "x", "y", "z"])
+    z = args.get("z")
+    if z is not None and (isinstance(z, bool) or not isinstance(z, (int, float))):
+        raise AgentError("E_BAD_ARGS", "z 必须是数值")
+    x, y = args.get("x"), args.get("y")
+    for name, value in (("x", x), ("y", y)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise AgentError("E_BAD_ARGS", "%s 必须是数值" % name)
+    return session.move(_need_str(args, "label"), x, y, z)
+
+
+def _tool_undo(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, [])
+    return session.undo()
+
+
+def _tool_redo(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, [])
+    return session.redo()
+
+
+def _tool_clear(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["confirm"])
+    if "confirm" not in args:
+        raise AgentError("E_BAD_ARGS", "clear 必须显式传 confirm=true")
+    return session.clear(_opt_bool(args, "confirm"))
+
+
+def _tool_commands(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["query", "limit"])
+    query = args.get("query")
+    if query is not None and not isinstance(query, str):
+        raise AgentError("E_BAD_ARGS", "query 必须是字符串")
+    return session.commands(query, _opt_int(args, "limit", 50))
+
+
+HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = {
+    "ggb_session": _tool_session,
+    "ggb_apply": _tool_apply,
+    "ggb_batch": _tool_batch,
+    "ggb_validate": _tool_validate,
+    "ggb_inspect": _tool_inspect,
+    "ggb_trace": _tool_trace,
+    "ggb_move": _tool_move,
+    "ggb_undo": _tool_undo,
+    "ggb_redo": _tool_redo,
+    "ggb_clear": _tool_clear,
+    "ggb_commands": _tool_commands,
+}
+
+
+def _safe_state(session: AgentSession) -> Dict[str, Any]:
+    try:
+        return session.status()
+    except Exception:  # 防御：状态读取失败不应掩盖原始工具错误
+        return {"count": -1, "digest": "", "undo_depth": -1, "redo_depth": -1,
+                "message": "", "limits": {}}
+
+
+def call_tool(session: AgentSession, name: str, args: Any = None) -> Dict[str, Any]:
+    """执行工具并返回 Envelope；不向 MCP 层抛业务异常。"""
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        err = AgentError("E_BAD_ARGS", "arguments 必须是对象")
+        return {"ok": False, "error": err.to_dict(), "state": _safe_state(session)}
+    handler = HANDLERS.get(name)
+    if handler is None:
+        err = AgentError("E_UNKNOWN_COMMAND", "未知工具: " + str(name),
+                         hint="可用工具: " + ", ".join(TOOL_NAMES))
+        return {"ok": False, "error": err.to_dict(), "state": _safe_state(session)}
+    try:
+        data = handler(session, args)
+        created = data.get("created", []) if isinstance(data, dict) else []
+        state = data.get("state") if isinstance(data, dict) else None
+        if not isinstance(state, dict):
+            state = _safe_state(session)
+        return {"ok": True, "data": data, "created": created, "state": state, "warnings": []}
+    except AgentError as exc:
+        return {"ok": False, "error": exc.to_dict(), "state": _safe_state(session)}
+    except Exception as exc:  # 防御：适配层未预期异常转 E_INTERNAL，不拖垮 MCP 连接
+        print("[agent] tool %s failed: %r" % (name, exc), file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        err = AgentError("E_INTERNAL", exc.__class__.__name__ + ": " + str(exc))
+        return {"ok": False, "error": err.to_dict(), "state": _safe_state(session)}

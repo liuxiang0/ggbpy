@@ -1,0 +1,168 @@
+"""ggbpy Agent MCP 服务（stdio 最小闭环）。
+
+启动：
+    python -m agent.mcp_server --transport stdio
+
+协议：JSON-RPC 2.0，一行一条；stdout 只写协议，日志走 stderr。
+v0 支持 initialize / tools/list / tools/call / resources/list / resources/read / ping。
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import sys
+from typing import Any, Dict, Optional, TextIO
+
+from . import __version__
+from .errors import AgentError
+from .schema import TOOL_DEFS
+from .session import AgentSession
+from .tools import call_tool
+
+SERVER_NAME = "ggbpy-agent"
+DEFAULT_PROTOCOL = "2025-06-18"
+
+RESOURCES = [
+    {"uri": "ggbpy://state", "name": "当前构造", "mimeType": "application/json",
+     "description": "语义 inspect：元素、计数、digest（无 draw() payload）"},
+    {"uri": "ggbpy://trace", "name": "Construction Protocol", "mimeType": "application/json",
+     "description": "按创建顺序的 label/defn/deps/free 步骤"},
+    {"uri": "ggbpy://commands", "name": "命令目录", "mimeType": "application/json",
+     "description": "190 条命令的名称/显示名/签名/别名"},
+    {"uri": "ggbpy://tools", "name": "MCP 工具 schema", "mimeType": "application/json",
+     "description": "tools/list 的同一份静态定义"},
+]
+
+
+def _ok(req_id: Any, result: Dict[str, Any]) -> Dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+
+def _err(req_id: Any, code: int, message: str, data: Any = None) -> Dict[str, Any]:
+    error: Dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": error}
+
+
+def _read_resource(session: AgentSession, uri: str) -> Dict[str, Any]:
+    if uri == "ggbpy://state":
+        payload = session.inspect()
+    elif uri == "ggbpy://trace":
+        payload = session.trace(False)
+    elif uri == "ggbpy://commands":
+        payload = session.commands(None, 190)
+    elif uri == "ggbpy://tools":
+        payload = {"tools": TOOL_DEFS}
+    else:
+        raise AgentError("E_NOT_FOUND", "未知 resource: " + uri,
+                         hint="可用: " + ", ".join(r["uri"] for r in RESOURCES))
+    return {
+        "contents": [{
+            "uri": uri,
+            "mimeType": "application/json",
+            "text": json.dumps(payload, ensure_ascii=False),
+        }]
+    }
+
+
+def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(request, dict):
+        return _err(None, -32600, "Invalid Request: 必须是 JSON 对象")
+    method = request.get("method")
+    req_id = request.get("id")
+    params = request.get("params") or {}
+    if not isinstance(method, str):
+        return _err(req_id, -32600, "Invalid Request: 缺少 method")
+    if not isinstance(params, dict):
+        return _err(req_id, -32602, "Invalid params: params 必须是对象")
+
+    # 通知没有 id，不返回响应
+    if req_id is None:
+        if method == "notifications/initialized":
+            return None
+        if method == "notifications/cancelled":
+            return None
+        return None
+
+    if method == "initialize":
+        return _ok(req_id, {
+            "protocolVersion": params.get("protocolVersion") or DEFAULT_PROTOCOL,
+            "capabilities": {
+                "tools": {"listChanged": False},
+                "resources": {"subscribe": False, "listChanged": False},
+            },
+            "serverInfo": {"name": SERVER_NAME, "version": __version__},
+            "instructions": "ggbpy 几何工具服务。先 ggb_commands / ggb_validate，再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace。",
+        })
+    if method == "ping":
+        return _ok(req_id, {})
+    if method == "tools/list":
+        return _ok(req_id, {"tools": TOOL_DEFS})
+    if method == "tools/call":
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            return _err(req_id, -32602, "Invalid params: 缺少 tool name")
+        envelope = call_tool(session, name, params.get("arguments"))
+        return _ok(req_id, {
+            "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
+            "structuredContent": envelope,
+            "isError": not envelope.get("ok", False),
+        })
+    if method == "resources/list":
+        return _ok(req_id, {"resources": RESOURCES})
+    if method == "resources/read":
+        uri = params.get("uri")
+        if not isinstance(uri, str) or not uri:
+            return _err(req_id, -32602, "Invalid params: 缺少 uri")
+        try:
+            return _ok(req_id, _read_resource(session, uri))
+        except AgentError as exc:
+            return _err(req_id, -32602, exc.message, exc.to_dict())
+    if method == "logging/setLevel":
+        return _ok(req_id, {})
+    return _err(req_id, -32601, "Method not found: " + method)
+
+
+def serve_stdio(session: AgentSession, stdin: Optional[TextIO] = None,
+                stdout: Optional[TextIO] = None) -> int:
+    inp = stdin if stdin is not None else sys.stdin
+    out = stdout if stdout is not None else sys.stdout
+    for raw in inp:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            request = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            response: Optional[Dict[str, Any]] = _err(None, -32700, "Parse error: " + str(exc))
+            request = None
+        else:
+            # 工具/内核可能 print；stdout 必须只保留协议，统一重定向到 stderr
+            with contextlib.redirect_stdout(sys.stderr):
+                response = dispatch(session, request)
+        if response is not None:
+            out.write(json.dumps(response, ensure_ascii=False) + "\n")
+            out.flush()
+    return 0
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(description="ggbpy Agent MCP server (stdio)")
+    parser.add_argument("--transport", choices=["stdio"], default="stdio")
+    parser.add_argument("--version", action="store_true")
+    args = parser.parse_args(argv)
+    if args.version:
+        print(SERVER_NAME + " " + __version__)
+        return 0
+    session = AgentSession()
+    try:
+        return serve_stdio(session)
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

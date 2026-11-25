@@ -251,6 +251,17 @@ class Construction:
         if self._undo:
             self._undo.pop()
 
+    def discard_last_history(self) -> bool:
+        """丢弃最近一次压入的撤销快照（原子批失败回滚后清理）。
+
+        只应删除适配层/调用方自己刚 ``push_history()`` 压入的那一条；
+        返回是否真的删除了。普通命令失败走 ``_rollback_undo()``，不要用本方法。
+        """
+        if not self._undo:
+            return False
+        self._undo.pop()
+        return True
+
     def undo(self) -> bool:
         if not self._undo:
             return False
