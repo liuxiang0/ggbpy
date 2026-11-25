@@ -41,7 +41,7 @@ s=Segment[A,B]  M=Midpoint[A,B]
 
 ## ⚠️ 限制与边界（由检测矩阵锁定）
 
-### 2D 限制
+#### 2D 限制
 
 - **撤销/重做**：快照式，撤销栈上限 `UNDO_LIMIT = 200`；重做走计算记忆。
 - **计算记忆**：按定义式 + 依赖状态签名缓存，≤ 96 条 / 约 60 万坐标；随机类不参与。
@@ -54,7 +54,7 @@ s=Segment[A,B]  M=Midpoint[A,B]
 - **保存/导出**：`.ggk` JSON；`.ggb` 按命令重放并内嵌网格/图片；SVG 的 `Image` 用 data URI，类型覆盖由白名单锁定。
 - **其它**：`Solve` 只返回实根；`SolveODE` 仅通解；`NSolve` 默认区间 [-60,60]；`Implicit` 需含 x、y。
 
-### 3D 限制
+#### 3D 限制
 
 - **求交**：支持面×面、线×面、平面×立体（截面）、球×平面/球×球/球×空间圆、空间圆相关、体×体（凸交）、体/球×线；球面×曲面、体×空间圆尚未支持，明确报错。
 - **曲面/网格**：`ImplicitSurface` 为 marching tetrahedra 近似（粗网格面积误差约 0.1%–8%），`Volume` 无定义；OBJ/STL 只保留几何。
@@ -73,6 +73,8 @@ bash devtools/run_scope.sh docs        # 纯文档
 ## 🧱 架构
 
 `kernel/` 平台无关内核（`elements.py` 对象模型、`construction.py` DAG/撤销/序列化、`registry.py` 命令单一来源、`commands*.py`、`tolerance.py`、`memo.py`、`cas.py` / `prover.py`）；`server/main.py` FastAPI 服务；`server/static/` 零构建前端；`devtools/` 检测矩阵；`share/figures/` 示例。
+
+Agent/MCP 架构设计（规划）见 [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md)。
 
 核心：对象挂在依赖图上 → 拖动自由点沿拓扑序增量重算；编辑沿依赖链传播并保留样式，全部操作可撤销/重做（快照式）。
 
