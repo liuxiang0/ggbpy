@@ -1,7 +1,7 @@
 """MCP tools/list 的静态 schema（v0）。
 
-只覆盖第一批工具；render/export/load/checkpoint 在后续批次加入。
-schema 是给客户端的提示，真正的类型校验在 agent/tools.py。
+覆盖 M1 的 15 个工具；schema 是给客户端的提示，真正的类型校验在
+agent/tools.py。
 """
 
 from __future__ import annotations
@@ -108,6 +108,73 @@ TOOL_DEFS: List[Dict[str, Any]] = [
         "name": "ggb_redo",
         "description": "重做一步，返回是否发生变化。",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "ggb_checkpoint",
+        "description": "保存/恢复/列出构造检查点；restore 本身可 undo 回到恢复前状态。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["save", "restore", "list"]},
+                "id": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "save 可省略（自动 cpN）；restore 必填",
+                },
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_render",
+        "description": "把当前构造渲染为 SVG 或 PNG。2D 用当前视口；3D 用 yaw/pitch 正交投影。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "format": {"type": "string", "enum": ["svg", "png"], "default": "svg"},
+                "mode": {
+                    "type": "string",
+                    "enum": ["2d", "3d"],
+                    "description": "省略时：传 yaw/pitch 即 3D，否则 2D",
+                },
+                "view": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "description": "2D 视口 [xmin,xmax,ymin,ymax]",
+                },
+                "width": {"type": "integer", "minimum": 100, "maximum": 3000, "default": 1000},
+                "height": {"type": "integer", "minimum": 100, "maximum": 3000, "default": 700},
+                "yaw": {"type": "number", "description": "3D 水平角，默认 -0.62"},
+                "pitch": {"type": "number", "description": "3D 俯仰角，默认 -0.52（负值为俯视）"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_export",
+        "description": "导出当前构造为 .ggk/.ggb/.json 文本；只返回内容，不写文件。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"format": {"type": "string", "enum": ["ggk", "ggb", "json"]}},
+            "required": ["format"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_load",
+        "description": "导入 .ggk/.ggb 文本；先解析到临时构造，失败不改变当前会话。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "data": {"type": "string", "maxLength": 5000000, "description": "文件全文（≤5 MB）"},
+                "format": {"type": "string", "enum": ["ggk", "ggb", "json"], "description": "省略时自动识别"},
+            },
+            "required": ["data"],
+            "additionalProperties": False,
+        },
     },
     {
         "name": "ggb_clear",

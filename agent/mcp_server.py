@@ -33,6 +33,8 @@ RESOURCES = [
      "description": "190 条命令的名称/显示名/签名/别名"},
     {"uri": "ggbpy://tools", "name": "MCP 工具 schema", "mimeType": "application/json",
      "description": "tools/list 的同一份静态定义"},
+    {"uri": "ggbpy://render/current.svg", "name": "当前 2D 渲染", "mimeType": "image/svg+xml",
+     "description": "当前构造的 SVG 预览（与会话默认视口一致）"},
 ]
 
 
@@ -56,6 +58,15 @@ def _read_resource(session: AgentSession, uri: str) -> Dict[str, Any]:
         payload = session.commands(None, 190)
     elif uri == "ggbpy://tools":
         payload = {"tools": TOOL_DEFS}
+    elif uri == "ggbpy://render/current.svg":
+        rendered = session.render(fmt="svg")
+        return {
+            "contents": [{
+                "uri": uri,
+                "mimeType": "image/svg+xml",
+                "text": rendered["svg"],
+            }]
+        }
     else:
         raise AgentError("E_NOT_FOUND", "未知 resource: " + uri,
                          hint="可用: " + ", ".join(r["uri"] for r in RESOURCES))
@@ -95,7 +106,7 @@ def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
                 "resources": {"subscribe": False, "listChanged": False},
             },
             "serverInfo": {"name": SERVER_NAME, "version": __version__},
-            "instructions": "ggbpy 几何工具服务。先 ggb_commands / ggb_validate，再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace。",
+            "instructions": "ggbpy 几何工具服务（15 工具）。先 ggb_commands / ggb_validate，再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render。",
         })
     if method == "ping":
         return _ok(req_id, {})
@@ -106,9 +117,22 @@ def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
         if not isinstance(name, str) or not name:
             return _err(req_id, -32602, "Invalid params: 缺少 tool name")
         envelope = call_tool(session, name, params.get("arguments"))
+        content = [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}]
+        structured = envelope
+        data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
+        if envelope.get("ok") and data.get("format") == "png" and data.get("base64"):
+            # 图片走 MCP image content；文本/structuredContent 去掉 base64，避免重复传输。
+            slim_data = {k: v for k, v in data.items() if k != "base64"}
+            slim = dict(envelope)
+            slim["data"] = slim_data
+            content = [
+                {"type": "text", "text": json.dumps(slim, ensure_ascii=False)},
+                {"type": "image", "data": data["base64"], "mimeType": "image/png"},
+            ]
+            structured = slim
         return _ok(req_id, {
-            "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
-            "structuredContent": envelope,
+            "content": content,
+            "structuredContent": structured,
             "isError": not envelope.get("ok", False),
         })
     if method == "resources/list":

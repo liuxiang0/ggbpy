@@ -7,13 +7,17 @@
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from xml.etree import ElementTree as ET
 
 from kernel import commands as C
 from kernel.construction import Construction
 from kernel.elements import GeoError
 
+from . import render as render_module
 from .errors import AgentError, classify, from_message
 from .inspect import digest, inspect as inspect_impl, summary
 from .trace import trace as trace_impl
@@ -21,6 +25,9 @@ from .trace import trace as trace_impl
 MAX_BATCH = 200
 MAX_LINE = 4000
 MAX_ELEMENTS = 5000
+MAX_PAYLOAD = 5_000_000
+MAX_CHECKPOINTS = 20
+_CHECKPOINT_ID = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 def _lines(value: Any) -> List[Tuple[int, str]]:
@@ -66,6 +73,9 @@ class AgentSession:
     def __init__(self, construction: Optional[Construction] = None) -> None:
         self.cons = construction if construction is not None else Construction()
         self._lock = threading.RLock()
+        self.view: Tuple[float, float, float, float] = render_module.DEFAULT_VIEW
+        self._checkpoints: Dict[str, Dict[str, Any]] = {}
+        self._checkpoint_seq = 0
 
     # ------------------------------------------------------------------
     # 状态
@@ -77,7 +87,15 @@ class AgentSession:
             "undo_depth": len(self.cons._undo),
             "redo_depth": len(self.cons._redo),
             "message": self.cons.message,
-            "limits": {"batch": MAX_BATCH, "elements": MAX_ELEMENTS, "line": MAX_LINE},
+            "view": list(self.view),
+            "checkpoints": len(self._checkpoints),
+            "limits": {
+                "batch": MAX_BATCH,
+                "elements": MAX_ELEMENTS,
+                "line": MAX_LINE,
+                "payload": MAX_PAYLOAD,
+                "checkpoints": MAX_CHECKPOINTS,
+            },
         }
 
     def _ensure_capacity(self, adding: int) -> None:
@@ -329,6 +347,227 @@ class AgentSession:
         with self._lock:
             self.cons.clear()
             return {"cleared": True, "state": self.status()}
+
+    # ------------------------------------------------------------------
+    # 检查点
+    # ------------------------------------------------------------------
+    def _checkpoint_rows(self) -> List[Dict[str, Any]]:
+        return [
+            {"id": cid, "count": len(cp["snapshot"]), "digest": cp["digest"]}
+            for cid, cp in self._checkpoints.items()
+        ]
+
+    def checkpoint(self, action: str, checkpoint_id: Optional[str] = None) -> Dict[str, Any]:
+        """保存/恢复/列出检查点；restore 本身进撤销栈，可 undo。"""
+        if action not in ("save", "restore", "list"):
+            raise AgentError(
+                "E_BAD_ARGS",
+                "action 必须是 save / restore / list",
+                hint="先 save 一个检查点，失败后 restore 回来",
+            )
+        with self._lock:
+            if action == "list":
+                return {
+                    "action": "list",
+                    "checkpoints": self._checkpoint_rows(),
+                    "state": self.status(),
+                }
+
+            if action == "save":
+                replaced = False
+                if checkpoint_id is None:
+                    if len(self._checkpoints) >= MAX_CHECKPOINTS:
+                        raise AgentError(
+                            "E_LIMIT",
+                            "检查点过多（%d > %d）" % (len(self._checkpoints), MAX_CHECKPOINTS),
+                            hint="先 restore/覆盖旧检查点，或开新会话",
+                        )
+                    self._checkpoint_seq += 1
+                    cid = "cp%d" % self._checkpoint_seq
+                    while cid in self._checkpoints:
+                        self._checkpoint_seq += 1
+                        cid = "cp%d" % self._checkpoint_seq
+                else:
+                    if not isinstance(checkpoint_id, str) or not _CHECKPOINT_ID.match(checkpoint_id):
+                        raise AgentError(
+                            "E_BAD_ARGS",
+                            "id 只能包含字母/数字/下划线/点/连字符，长度 1–64",
+                        )
+                    cid = checkpoint_id
+                    replaced = cid in self._checkpoints
+                    if not replaced and len(self._checkpoints) >= MAX_CHECKPOINTS:
+                        raise AgentError(
+                            "E_LIMIT",
+                            "检查点过多（%d > %d）" % (len(self._checkpoints), MAX_CHECKPOINTS),
+                        )
+                self._checkpoints[cid] = {
+                    "snapshot": list(self.cons.snapshot()),
+                    "digest": digest(self.cons),
+                    "count": len(self.cons.order),
+                }
+                return {
+                    "action": "save",
+                    "id": cid,
+                    "replaced": replaced,
+                    "checkpoints": self._checkpoint_rows(),
+                    "state": self.status(),
+                }
+
+            if not isinstance(checkpoint_id, str) or not checkpoint_id:
+                raise AgentError("E_BAD_ARGS", "restore 需要 id",
+                                 hint="先 ggb_checkpoint(action=\"list\") 查看")
+            cp = self._checkpoints.get(checkpoint_id)
+            if cp is None:
+                raise AgentError(
+                    "E_NOT_FOUND",
+                    "检查点不存在: " + checkpoint_id,
+                    details={"checkpoints": self._checkpoint_rows()},
+                )
+            # 恢复本身作为一步可撤销操作：先压入当前状态，再重放检查点。
+            self.cons.push_history()
+            try:
+                self.cons.restore(cp["snapshot"])
+            except Exception as exc:  # 检查点来自同一内核，失败属内部一致性错误
+                raise AgentError("E_INTERNAL", "恢复检查点失败: " + str(exc)) from exc
+            return {
+                "action": "restore",
+                "id": checkpoint_id,
+                "checkpoints": self._checkpoint_rows(),
+                "state": self.status(),
+            }
+
+    # ------------------------------------------------------------------
+    # 渲染 / 导出 / 导入
+    # ------------------------------------------------------------------
+    def render(
+        self,
+        fmt: str = "svg",
+        view: Any = None,
+        width: int = render_module.DEFAULT_WIDTH,
+        height: int = render_module.DEFAULT_HEIGHT,
+        mode: Optional[str] = None,
+        yaw: Optional[float] = None,
+        pitch: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            return render_module.render(
+                self.cons,
+                fmt=fmt,
+                view=self.view if view is None else view,
+                width=width,
+                height=height,
+                mode=mode,
+                yaw=yaw,
+                pitch=pitch,
+            )
+
+    def export(self, fmt: str = "ggk") -> Dict[str, Any]:
+        if not isinstance(fmt, str):
+            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json")
+        fmt = fmt.lower()
+        if fmt not in ("ggk", "ggb", "json"):
+            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json")
+        with self._lock:
+            warnings: List[str] = []
+            try:
+                if fmt == "ggk":
+                    data = self.cons.save_ggk(self.view)
+                    mime = "application/json"
+                elif fmt == "json":
+                    data = self.cons.save_json()
+                    mime = "application/json"
+                else:
+                    data = self.cons.save_ggb(warnings)
+                    mime = "application/xml"
+            except Exception as exc:
+                raise classify(exc) from exc
+            size = len(data.encode("utf-8"))
+            if size > MAX_PAYLOAD:
+                raise AgentError(
+                    "E_LIMIT",
+                    "导出内容过大（%d > %d 字节）" % (size, MAX_PAYLOAD),
+                    hint="改用 ggb/ggk 并压缩图片，或拆分会话",
+                )
+            return {
+                "format": fmt,
+                "mimeType": mime,
+                "data": data,
+                "bytes": size,
+                "warnings": warnings,
+            }
+
+    def load(self, data: str, fmt: Optional[str] = None) -> Dict[str, Any]:
+        """事务式导入：先在临时 Construction 上解析，成功后才替换当前构造。"""
+        if not isinstance(data, str) or not data.strip():
+            raise AgentError("E_BAD_ARGS", "data 必须是非空字符串")
+        size = len(data.encode("utf-8"))
+        if size > MAX_PAYLOAD:
+            raise AgentError(
+                "E_LIMIT",
+                "导入内容过大（%d > %d 字节）" % (size, MAX_PAYLOAD),
+                hint="上限 5 MB；请拆分文件或压缩图片",
+            )
+        raw = data.strip()
+        if fmt is None:
+            if raw.startswith("{"):
+                fmt = "ggk"
+            elif raw.startswith("<"):
+                fmt = "ggb"
+            else:
+                raise AgentError(
+                    "E_PARSE",
+                    "无法识别格式（需 JSON .ggk 或 XML .ggb）",
+                    hint="JSON 以 { 开头，.ggb 以 < 开头",
+                )
+        elif not isinstance(fmt, str) or fmt.lower() not in ("ggk", "json", "ggb"):
+            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/json/ggb")
+        else:
+            fmt = fmt.lower()
+
+        fmt_out = fmt
+        if fmt in ("ggk", "json"):
+            fmt = "json"
+
+        with self._lock:
+            tmp = Construction()
+            try:
+                if fmt == "ggb":
+                    tmp.load_ggb(data)
+                    loaded_view = None
+                else:
+                    loaded_view = tmp.load_json(data)
+            except AgentError:
+                raise
+            except json.JSONDecodeError as exc:
+                raise AgentError("E_PARSE", "JSON 解析失败: " + str(exc)) from exc
+            except ET.ParseError as exc:
+                raise AgentError("E_PARSE", "XML 解析失败: " + str(exc)) from exc
+            except GeoError as exc:
+                raise classify(exc) from exc
+            except (KeyError, TypeError, ValueError) as exc:
+                raise AgentError("E_PARSE", "文件结构不完整: " + str(exc)) from exc
+            except Exception as exc:
+                raise AgentError("E_INTERNAL", "导入失败: " + str(exc)) from exc
+
+            try:
+                view = (
+                    render_module.normalize_view(list(loaded_view))
+                    if loaded_view is not None
+                    else render_module.DEFAULT_VIEW
+                )
+            except AgentError:
+                view = render_module.DEFAULT_VIEW
+
+            self.cons = tmp
+            self.view = view
+            self._checkpoints.clear()
+            self._checkpoint_seq = 0
+            return {
+                "format": fmt_out,
+                "count": len(self.cons.order),
+                "view": list(self.view),
+                "state": self.status(),
+            }
 
     # ------------------------------------------------------------------
     # 命令目录

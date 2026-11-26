@@ -50,6 +50,15 @@ def _opt_str_list(args: Dict[str, Any], key: str) -> Optional[List[str]]:
     return value
 
 
+def _opt_number(args: Dict[str, Any], key: str) -> Optional[float]:
+    value = args.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise AgentError("E_BAD_ARGS", "%s 必须是数值" % key)
+    return float(value)
+
+
 def _tool_session(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     _reject_unknown(args, [])
     return session.status()
@@ -112,6 +121,53 @@ def _tool_redo(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     return session.redo()
 
 
+def _tool_checkpoint(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["action", "id"])
+    action = args.get("action")
+    if not isinstance(action, str) or action not in ("save", "restore", "list"):
+        raise AgentError("E_BAD_ARGS", "action 必须是 save / restore / list")
+    checkpoint_id = args.get("id")
+    if checkpoint_id is not None and not isinstance(checkpoint_id, str):
+        raise AgentError("E_BAD_ARGS", "id 必须是字符串")
+    return session.checkpoint(action, checkpoint_id)
+
+
+def _tool_render(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["format", "mode", "view", "width", "height", "yaw", "pitch"])
+    fmt = args.get("format", "svg")
+    if not isinstance(fmt, str):
+        raise AgentError("E_BAD_ARGS", "format 必须是 svg 或 png")
+    mode = args.get("mode")
+    if mode is not None and (not isinstance(mode, str) or mode.lower() not in ("2d", "3d")):
+        raise AgentError("E_BAD_ARGS", "mode 必须是 2d 或 3d")
+    view = args.get("view")
+    if view is not None:
+        if not isinstance(view, (list, tuple)) or len(view) != 4:
+            raise AgentError("E_BAD_ARGS", "view 必须是 [xmin,xmax,ymin,ymax] 四个数")
+    return session.render(
+        fmt=fmt,
+        view=view,
+        width=_opt_int(args, "width", 1000),
+        height=_opt_int(args, "height", 700),
+        mode=mode,
+        yaw=_opt_number(args, "yaw"),
+        pitch=_opt_number(args, "pitch"),
+    )
+
+
+def _tool_export(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["format"])
+    return session.export(_need_str(args, "format"))
+
+
+def _tool_load(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["data", "format"])
+    fmt = args.get("format")
+    if fmt is not None and not isinstance(fmt, str):
+        raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json")
+    return session.load(_need_str(args, "data"), fmt)
+
+
 def _tool_clear(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     _reject_unknown(args, ["confirm"])
     if "confirm" not in args:
@@ -137,6 +193,10 @@ HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = 
     "ggb_move": _tool_move,
     "ggb_undo": _tool_undo,
     "ggb_redo": _tool_redo,
+    "ggb_checkpoint": _tool_checkpoint,
+    "ggb_render": _tool_render,
+    "ggb_export": _tool_export,
+    "ggb_load": _tool_load,
     "ggb_clear": _tool_clear,
     "ggb_commands": _tool_commands,
 }

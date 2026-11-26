@@ -3,7 +3,7 @@
 
 用法：python3 -B devtools/test_agent.py
 覆盖：Session 原子批/试跑/inspect/trace/move/undo/clear、命令目录、
-内核 discard_last_history、stdio MCP 初始化与 tools/call。
+checkpoint/render/export/load、内核 discard_last_history、stdio MCP。
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from agent.errors import AgentError  # noqa: E402
-from agent.session import AgentSession  # noqa: E402
+from agent.session import AgentSession, MAX_PAYLOAD  # noqa: E402
 from kernel.construction import Construction  # noqa: E402
 
 PASS = 0
@@ -135,6 +135,73 @@ check("discard 后撤销栈 0 步", len(c._undo) == 0, str(len(c._undo)))
 check("discard 后 undo 返回 False", c.undo() is False, "")
 
 
+print("\n=== J. checkpoint 保存/恢复/列表 ===")
+s = AgentSession()
+s.batch(["A=(1,1)", "B=(2,2)", "s=Segment[A,B]"])
+cp = s.checkpoint("save", "base")
+check("checkpoint save 返回 id", cp["id"] == "base", str(cp.get("id")))
+check("checkpoint 记录 3 个对象", cp["checkpoints"][0]["count"] == 3,
+      str(cp["checkpoints"]))
+s.apply("C=(3,3)")
+s.checkpoint("restore", "base")
+check("restore 回到 3 个对象", s.status()["count"] == 3, str(s.status()["count"]))
+s.undo()
+check("restore 本身可 undo", s.status()["count"] == 4, str(s.status()["count"]))
+ok, detail = raises_code(lambda: s.checkpoint("restore", "missing"), "E_NOT_FOUND")
+check("restore 不存在 id 报 E_NOT_FOUND", ok, detail)
+ok, detail = raises_code(lambda: s.checkpoint("save", "bad id"), "E_BAD_ARGS")
+check("checkpoint id 含空格被拒", ok, detail)
+check("checkpoint list 含 base",
+      any(x["id"] == "base" for x in s.checkpoint("list")["checkpoints"]), "")
+
+print("\n=== K. render：2D/3D ===")
+s = AgentSession()
+s.batch(["A=(1,1)", "B=(4,2)", "s=Segment[A,B]"])
+r = s.render()
+check("render 默认 SVG", r["format"] == "svg" and "<svg" in r["svg"], r["format"])
+check("render 默认 2D 视口", r["view"] == [-10.0, 10.0, -7.0, 7.0], str(r["view"]))
+r2 = s.render(view=[-2, 6, -1, 5], width=400, height=300)
+check("render 自定义视口/尺寸", r2["view"] == [-2.0, 6.0, -1.0, 5.0]
+      and r2["width"] == 400 and r2["height"] == 300, str(r2["view"]))
+ok, detail = raises_code(lambda: s.render(view=[1, 1, 0, 2]), "E_BAD_ARGS")
+check("render 非法 view 报 E_BAD_ARGS", ok, detail)
+s3 = AgentSession()
+s3.batch(["A=(1,1,1)", "B=(4,2,2)", "s=Segment[A,B]"])
+r3 = s3.render(mode="3d")
+check("3D render 成功", r3["mode"] == "3d" and "<svg" in r3["svg"], r3["mode"])
+r4 = s3.render(yaw=-0.5)
+check("传 yaw 自动推断 3D", r4["mode"] == "3d", r4["mode"])
+
+print("\n=== L. export / load ===")
+s = AgentSession()
+s.batch(["A=(1,1)", "B=(4,2)", "s=Segment[A,B]"])
+before_digest = s.status()["digest"]
+g = s.export("ggk")
+check("export ggk 返回 JSON", g["mimeType"] == "application/json" and g["data"].startswith("{"),
+      g["mimeType"])
+check("export ggk JSON 可解析", json.loads(g["data"])["order"] == ["A", "B", "s"], "")
+b = s.export("ggb")
+check("export ggb 返回 XML", b["mimeType"] == "application/xml" and b["data"].startswith("<?xml"),
+      b["mimeType"])
+ok, detail = raises_code(lambda: s.export("pdf"), "E_BAD_ARGS")
+check("export 未知格式被拒", ok, detail)
+s.clear(True)
+s.load(g["data"])
+check("load ggk 恢复对象数", s.status()["count"] == 3, str(s.status()["count"]))
+check("load ggk 恢复 digest", s.status()["digest"] == before_digest, s.status()["digest"])
+s2 = AgentSession()
+r = s2.load(b["data"])
+check("load ggb 恢复对象", r["count"] == 3 and r["format"] == "ggb", str(r))
+bad_before = s2.status()["digest"]
+ok, detail = raises_code(lambda: s2.load('{"format":"ggk","order":["X"],"defns":{}}'), "E_PARSE")
+check("load 结构损坏报 E_PARSE", ok, detail)
+check("load 失败不改变会话", s2.status()["digest"] == bad_before, "")
+ok, detail = raises_code(lambda: s2.load("not-a-file"), "E_PARSE")
+check("load 未知格式报 E_PARSE", ok, detail)
+ok, detail = raises_code(lambda: s2.load("x" * (MAX_PAYLOAD + 1)), "E_LIMIT")
+check("load 超 5MB 报 E_LIMIT", ok, detail)
+
+
 def _mcp_call(proc, obj):
     proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
     proc.stdin.flush()
@@ -144,7 +211,7 @@ def _mcp_call(proc, obj):
     return json.loads(line)
 
 
-print("\n=== I. stdio MCP：initialize / tools/list / tools/call ===")
+print("\n=== M. stdio MCP：15 工具 / initialize / tools/call / resources ===")
 proc = subprocess.Popen(
     [sys.executable, "-B", "-m", "agent.mcp_server", "--transport", "stdio"],
     cwd=str(ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -161,17 +228,36 @@ try:
     proc.stdin.flush()
     listed = _mcp_call(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = [t["name"] for t in listed.get("result", {}).get("tools", [])]
-    check("MCP tools/list 含 ggb_apply/ggb_batch", "ggb_apply" in names and "ggb_batch" in names,
-          str(names))
+    check("MCP tools/list 共 15 个工具", len(names) == 15, str(len(names)))
+    check("MCP tools/list 含 4 个 M1 工具", all(n in names for n in (
+        "ggb_checkpoint", "ggb_render", "ggb_export", "ggb_load")), str(names))
     called = _mcp_call(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                               "params": {"name": "ggb_apply",
                                          "arguments": {"command": "A=(1,1)"}}})
     env = called.get("result", {}).get("structuredContent", {})
     check("MCP tools/call 返回 ok", env.get("ok") is True and env.get("state", {}).get("count") == 1,
           str(env)[:160])
-    res = _mcp_call(proc, {"jsonrpc": "2.0", "id": 4, "method": "resources/list", "params": {}})
+    called_cp = _mcp_call(proc, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                                 "params": {"name": "ggb_checkpoint",
+                                            "arguments": {"action": "save", "id": "m1"}}})
+    env_cp = called_cp.get("result", {}).get("structuredContent", {})
+    check("MCP checkpoint save", env_cp.get("ok") is True
+          and env_cp.get("data", {}).get("id") == "m1", str(env_cp)[:160])
+    called_render = _mcp_call(proc, {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                                     "params": {"name": "ggb_render",
+                                                "arguments": {"format": "svg",
+                                                              "width": 320, "height": 200}}})
+    env_render = called_render.get("result", {}).get("structuredContent", {})
+    check("MCP render SVG", env_render.get("ok") is True
+          and "<svg" in env_render.get("data", {}).get("svg", ""), str(env_render)[:120])
+    res = _mcp_call(proc, {"jsonrpc": "2.0", "id": 6, "method": "resources/list", "params": {}})
     uris = [x["uri"] for x in res.get("result", {}).get("resources", [])]
-    check("MCP resources/list 含 ggbpy://state", "ggbpy://state" in uris, str(uris))
+    check("MCP resources/list 含 state/render",
+          "ggbpy://state" in uris and "ggbpy://render/current.svg" in uris, str(uris))
+    read = _mcp_call(proc, {"jsonrpc": "2.0", "id": 7, "method": "resources/read",
+                            "params": {"uri": "ggbpy://render/current.svg"}})
+    svg_text = read.get("result", {}).get("contents", [{}])[0].get("text", "")
+    check("MCP 读取 render resource", svg_text.startswith("<?xml"), svg_text[:40])
 finally:
     proc.stdin.close()
     try:
