@@ -1,17 +1,21 @@
-"""ggbpy Agent MCP 服务（stdio 最小闭环）。
+"""ggbpy Agent MCP 服务（stdio + Streamable HTTP）。
 
 启动：
     python -m agent.mcp_server --transport stdio
+    python -m agent.mcp_server --transport streamable-http --port 8091
 
-协议：JSON-RPC 2.0，一行一条；stdout 只写协议，日志走 stderr。
-v0 支持 initialize / tools/list / tools/call / resources/list / resources/read / ping。
+协议：JSON-RPC 2.0。stdio 一行一条；HTTP 走 ``POST /mcp``，stdout 只写协议，
+日志走 stderr。支持 initialize / tools/list / tools/call / resources/list /
+resources/read / ping。
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import ipaddress
 import json
+import os
 import sys
 from typing import Any, Dict, Optional, TextIO
 
@@ -23,6 +27,7 @@ from .tools import call_tool
 
 SERVER_NAME = "ggbpy-agent"
 DEFAULT_PROTOCOL = "2025-06-18"
+SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
 
 RESOURCES = [
     {"uri": "ggbpy://state", "name": "当前构造", "mimeType": "application/json",
@@ -99,8 +104,10 @@ def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
         return None
 
     if method == "initialize":
+        requested = params.get("protocolVersion")
+        version = requested if requested in SUPPORTED_PROTOCOLS else DEFAULT_PROTOCOL
         return _ok(req_id, {
-            "protocolVersion": params.get("protocolVersion") or DEFAULT_PROTOCOL,
+            "protocolVersion": version,
             "capabilities": {
                 "tools": {"listChanged": False},
                 "resources": {"subscribe": False, "listChanged": False},
@@ -173,14 +180,51 @@ def serve_stdio(session: AgentSession, stdin: Optional[TextIO] = None,
     return 0
 
 
+def _is_loopback(host: str) -> bool:
+    if host in ("localhost", ""):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def main(argv: Optional[list] = None) -> int:
-    parser = argparse.ArgumentParser(description="ggbpy Agent MCP server (stdio)")
-    parser.add_argument("--transport", choices=["stdio"], default="stdio")
+    parser = argparse.ArgumentParser(description="ggbpy Agent MCP server")
+    parser.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="HTTP 绑定地址（默认仅本机）")
+    parser.add_argument("--port", type=int, default=8091,
+                        help="HTTP 端口；0 表示随机端口（默认 8091）")
+    parser.add_argument("--token", default=os.environ.get("GGBPY_AGENT_TOKEN"),
+                        help="HTTP Bearer token；也可用 GGBPY_AGENT_TOKEN")
+    parser.add_argument("--cors-origin", default="*",
+                        help="CORS 允许的 Origin（默认 *；浏览器客户端需要）")
+    parser.add_argument("--session-ttl", type=int, default=21600,
+                        help="HTTP 会话空闲 TTL 秒（默认 6 小时）")
+    parser.add_argument("--max-sessions", type=int, default=24,
+                        help="HTTP 会话上限（默认 24）")
     parser.add_argument("--version", action="store_true")
     args = parser.parse_args(argv)
     if args.version:
         print(SERVER_NAME + " " + __version__)
         return 0
+    if args.port < 0 or args.port > 65535:
+        parser.error("--port 必须在 0–65535")
+    if args.token == "":
+        args.token = None
+    if args.transport == "streamable-http":
+        if not _is_loopback(args.host) and not args.token:
+            parser.error("非回环地址必须设置 --token（或 GGBPY_AGENT_TOKEN）")
+        from .http_transport import run_http
+        return run_http(
+            host=args.host,
+            port=args.port,
+            token=args.token,
+            cors_origin=args.cors_origin,
+            session_ttl=args.session_ttl,
+            max_sessions=args.max_sessions,
+        )
     session = AgentSession()
     try:
         return serve_stdio(session)

@@ -48,7 +48,7 @@ run_scope() {
     docs)
       step "代码质量（文档/CHANGELOG 结构守卫）" "$PY" -B devtools/test_quality.py ;;
     agent)
-      step "Agent 适配层（Session/工具/stdio MCP）" "$PY" -B devtools/test_agent.py ;;
+      step "Agent 适配层（Session/工具/stdio+HTTP MCP）" "$PY" -B devtools/test_agent.py ;;
     registry)
       step "命令注册表 + 参数签名表" "$PY" -B devtools/test_registry.py ;;
     kernel2d)

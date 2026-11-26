@@ -8,7 +8,7 @@
 
 ## 0. 摘要
 
-ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、1991 条断言（1927 平台 + 64 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
+ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2010 条断言（1927 平台 + 83 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
 
 本设计选择：
 
@@ -22,10 +22,11 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 
 ### 0.1 实现状态（2026-11-26）
 
-- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**15 个工具**、stdio MCP、12 个错误码、**64 条单测**（`devtools/test_agent.py`）。
+- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**15 个工具**、stdio + Streamable HTTP MCP、12 个错误码、**83 条单测**（`devtools/test_agent.py`）。
 - 已补内核 `Construction.discard_last_history()`；`ggb_move` 进撤销历史。
 - M1 已完成：`ggb_checkpoint` / `ggb_render` / `ggb_export` / `ggb_load`，SVG 2D/3D 可视。
-- 尚未实现（M2/M3）：HTTP+token、20 条黄金任务、`verify/prove`、Jupyter SDK；PNG 代码路径已接，缺 `cairosvg` 未实测。
+- M2 HTTP 已完成（2026-11-26）：`POST /mcp`、`Mcp-Session-Id`、SSE、CORS、Bearer token、`/healthz`。
+- 尚未实现（M2/M3）：PNG 实测、20 条黄金任务、`verify/prove`、Jupyter SDK。
 
 ---
 
@@ -41,7 +42,7 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 | 撤销 | 快照式；`UNDO_LIMIT=200`；`snapshot()/restore()` | Agent 可回滚错误构造 |
 | 序列化 | `.ggk`（JSON）、`.ggb`（XML）、`.ggs`（脚本） | 可持久化、可交换、可回归 |
 | 渲染 | `kernel/svg_io.py:17 export_svg`、`:536 export_svg3d` | 2D/3D 视觉反馈 |
-| 质量 | 11 步检测、1991 断言（含 Agent 64） | 适配层可复用同一套回归门禁 |
+| 质量 | 11 步检测、2010 断言（含 Agent 83） | 适配层可复用同一套回归门禁 |
 
 ### 1.2 为什么是 MCP，而不是“让 Agent 点 GUI”
 
@@ -145,7 +146,7 @@ client → tools/call {name, arguments}
 server → {content:[...], structuredContent?:{...}, isError?:false}
 ```
 
-- **HTTP（v1）**：单端点 `POST /mcp`，支持 `Accept: application/json, text/event-stream`；`Mcp-Session-Id` 映射到 `AgentSession`；Bearer token 鉴权。
+- **Streamable HTTP（M2 已实现）**：单端点 `POST /mcp`，支持 `Accept: application/json` 或 `text/event-stream`；`Mcp-Session-Id` 映射到 `AgentSession`；Bearer token 鉴权；`DELETE /mcp` 结束会话，`GET /healthz` 健康检查。
 - **取消/超时**：尊重 `notifications/cancelled`；工具级超时（构造 10s、渲染 30s、导入 60s）。
 
 ### 3.2 进程与会话模型
@@ -164,11 +165,11 @@ process
 ```
 
 - 所有工具调用在 session 锁内串行执行；渲染可释放锁后执行（只读快照）。
-- HTTP 模式：`Mcp-Session-Id` 或 `session_id` 参数；服务端 `MAX_SESSIONS=24`、`TTL=6h`，复用现有 `server/sessions.py` 的语义。
+- HTTP 模式：`Mcp-Session-Id` 映射会话，服务端 `MAX_SESSIONS=24`、`TTL=6h`；无 header 的请求落到最近初始化的 default 会话（本地单用户兼容）；`DELETE /mcp` 显式结束。
 - **不共享** `Construction` 给不同客户端；跨会话只读资源（命令目录、schema）可共享。
 - 会话结束：清理 checkpoints；不持久化（除非客户端显式 `ggb_export`）。
 
-### 3.3 工具清单（v0：15 个，首批已实现 11 个）
+### 3.3 工具清单（v0：15 个，已全部实现）
 
 | # | 工具 | 作用 | 关键参数 | 返回 |
 |---|---|---|---|---|
@@ -500,6 +501,26 @@ python -m agent.mcp_server --transport streamable-http --host 127.0.0.1 --port 8
 - DSH / Claude Desktop / Cursor 均支持 stdio MCP；DSH 的具体配置键以当前版本为准。
 - 不要把 8090 HTTP 暴露给公网；stdio 模式根本不监听端口。
 
+#### 3.12.1 Streamable HTTP 配置（M2）
+
+```bash
+# 仅本机（默认）
+python3 -m agent.mcp_server --transport streamable-http --port 8091
+
+# 需要远程/多客户端时：必须 token，并限制 CORS
+python3 -m agent.mcp_server --transport streamable-http \
+  --host 0.0.0.0 --port 8091 --token "$GGBPY_AGENT_TOKEN" \
+  --cors-origin https://your-client.example
+```
+
+- **客户端 URL**：`http://127.0.0.1:8091/mcp`（Streamable HTTP；不是 `/sse`）。
+- **鉴权**：`Authorization: Bearer <token>`；`--token` 或环境变量 `GGBPY_AGENT_TOKEN`；非回环地址无 token 会拒绝启动。
+- **会话**：`initialize` 响应带 `Mcp-Session-Id`，后续请求带上；不带 header 的请求落到最近初始化的 default 会话（本地单用户兼容）。`DELETE /mcp` 结束会话，`GET /healthz` 健康检查。
+- **SSE**：`Accept: text/event-stream` 时按 `event: message` + `data:` 返回；默认 JSON。
+- **CORS**：`--cors-origin` 默认 `*`（本地方便）；公网部署务必改成具体 Origin，并暴露/允许 `Mcp-Session-Id`、`Authorization`。
+- **llama-ui**：Settings → MCP Servers → Add New Server → URL 填上述 `/mcp`；只有 llama-server 启动时带 `--webui-mcp-proxy` 才勾 **Use llama server proxy**，否则不要勾。
+- `--session-ttl`（默认 21600 秒）、`--max-sessions`（默认 24）控制资源。
+
 ### 3.13 安全模型
 
 | 风险 | 措施 |
@@ -534,7 +555,7 @@ python -m agent.mcp_server --transport streamable-http --host 127.0.0.1 --port 8
 
 - 客户端可完成：`initialize → tools/list(15) → batch(10 条) → inspect → render SVG → undo/redo → checkpoint/restore → 原子回滚`。
 - 20 条黄金任务待补跑（M2，2D 为主）。
-- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、1991 断言全绿。
+- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2010 断言全绿。
 - 所有错误带 `code + hint`；无裸异常栈返回给模型。
 
 ### 3.16 MCP 分阶段交付
@@ -543,7 +564,7 @@ python -m agent.mcp_server --transport streamable-http --host 127.0.0.1 --port 8
 |---|---|---|
 | **M0**（1–2 天，已完成 2026-11-25） | `agent/` 骨架、Session、`apply/batch/validate/inspect/undo/redo/clear`、stdio | 本地客户端可构造 10 条命令 |
 | **M1**（已完成 2026-11-26） | `render/export/load/checkpoint`；15 工具全通 | SVG 2D/3D 可视；64 条 Agent 单测 |
-| **M2**（约 1 周） | HTTP + token、PNG、50 任务评测、日志/指标 | 远程客户端可用；评测报告 |
+| **M2**（HTTP 已完成 2026-11-26） | Streamable HTTP + token 已落地；PNG、50 任务评测、日志/指标待做 | 远程客户端可用；评测报告 |
 | **M3** | `verify/prove`、3D 增强、Jupyter SDK | 方向 4/5 起步 |
 
 ---
@@ -552,7 +573,7 @@ python -m agent.mcp_server --transport streamable-http --host 127.0.0.1 --port 8
 
 | # | 方向 | 首个可交付 | 依赖 | 验收信号 |
 |---|---|---|---|---|
-| 1 | **MCP 几何工具服务** | `agent/` M1，15 工具 stdio | 无 | 外部 Agent 能构造+渲染+回滚 |
+| 1 | **MCP 几何工具服务** | `agent/` M1+M2，15 工具 stdio / HTTP | 无 | 外部 Agent 能构造+渲染+回滚 |
 | 2 | **Construction Protocol / Figure-as-Code** | `ggb_trace` + `.ggc` JSON + `ggb_replay` | inspect/trace | 同 trace 重放得到同 digest；可 diff |
 | 3 | **Python/Jupyter SDK** | `GGBSession` + `_repr_svg_` + 示例 notebook | Session | `import ggbpy` 直接画图/验证 |
 | 4 | **不变量自动判卷** | `ggb_check` + 20 条判分任务 | inspect/trace/verifier | 能区分“构造”与“测量” |
@@ -690,7 +711,7 @@ step_budget: 12
 - [x] `agent/mcp_server.py`：stdio JSON-RPC，`initialize/tools/list/tools/call/resources`。
 - [x] `agent/errors.py`：12 个错误码 + 分类器。
 - [x] 内核补 `discard_last_history()`（含单测）。
-- [ ] 20 条黄金任务；64 条单测已通过。
-- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、1991 断言全绿（2026-11-26）。
+- [ ] 20 条黄金任务；83 条单测已通过。
+- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2010 断言全绿（2026-11-26）。
 
-> P0 + M1 已落地（2026-11-26）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；M2 余下 HTTP+token、PNG、黄金任务。
+> P0 + M1 + M2 HTTP 已落地（2026-11-26）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；M2 余下 PNG、黄金任务与指标。

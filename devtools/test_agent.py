@@ -7,7 +7,9 @@ checkpoint/render/export/load、内核 discard_last_history、stdio MCP。
 """
 from __future__ import annotations
 
+import http.client
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -268,6 +270,148 @@ finally:
     err = proc.stderr.read()
     if proc.returncode != 0:
         print("  MCP stderr:\n" + err)
+
+def _start_http(*extra):
+    proc = subprocess.Popen(
+        [sys.executable, "-B", "-m", "agent.mcp_server", "--transport", "streamable-http",
+         "--host", "127.0.0.1", "--port", "0"] + list(extra),
+        cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    port = None
+    for _ in range(50):
+        line = proc.stderr.readline()
+        if not line:
+            break
+        match = re.search(r"127\.0\.0\.1:(\d+)/mcp", line)
+        if match:
+            port = int(match.group(1))
+            break
+    if port is None:
+        proc.kill()
+        raise RuntimeError("HTTP MCP 未启动：" + proc.stderr.read())
+    return proc, port
+
+
+def _http(port, method, path, payload=None, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+    body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    merged = {"Content-Type": "application/json", "Accept": "application/json"}
+    merged.update(headers or {})
+    conn.request(method, path, body=body, headers=merged)
+    response = conn.getresponse()
+    raw = response.read().decode("utf-8")
+    hd = {key.lower(): value for key, value in response.getheaders()}
+    status = response.status
+    conn.close()
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        data = raw
+    return status, hd, data, raw
+
+
+def _stop(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+
+
+print("\n=== N. Streamable HTTP MCP ===")
+http_proc, http_port = _start_http()
+try:
+    init_req = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                           "clientInfo": {"name": "http-test", "version": "0"}}}
+    status, hd, data, raw = _http(http_port, "POST", "/mcp", init_req)
+    sid = hd.get("mcp-session-id")
+    check("HTTP initialize 200", status == 200, str(status))
+    check("HTTP initialize 返回 serverInfo",
+          data.get("result", {}).get("serverInfo", {}).get("name") == "ggbpy-agent", raw[:100])
+    check("HTTP 返回 Mcp-Session-Id", bool(sid), str(sid))
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"Mcp-Session-Id": sid},
+    )
+    check("HTTP notification 202", status == 202, str(status))
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        {"Mcp-Session-Id": sid},
+    )
+    check("HTTP tools/list 15 工具", len(data.get("result", {}).get("tools", [])) == 15, raw[:80])
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+         "params": {"name": "ggb_apply", "arguments": {"command": "A=(1,1)"}}},
+        {"Mcp-Session-Id": sid},
+    )
+    check("HTTP tools/call 返回 ok",
+          data.get("result", {}).get("structuredContent", {}).get("state", {}).get("count") == 1,
+          raw[:120])
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+         "params": {"name": "ggb_session", "arguments": {}}},
+    )
+    check("HTTP 无 session header 落到 default",
+          data.get("result", {}).get("structuredContent", {}).get("data", {}).get("count") == 1,
+          raw[:120])
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/list", "params": {}},
+        {"Mcp-Session-Id": sid, "Accept": "text/event-stream"},
+    )
+    check("HTTP Accept SSE 返回 event-stream",
+          status == 200 and "text/event-stream" in hd.get("content-type", ""),
+          hd.get("content-type", ""))
+    check("HTTP SSE 含 data 事件", raw.startswith("event: message") and "data:" in raw, raw[:60])
+    status, hd, data, raw = _http(http_port, "OPTIONS", "/mcp")
+    check("HTTP CORS preflight 204", status == 204 and hd.get("access-control-allow-origin") == "*",
+          str(status))
+    check("HTTP CORS 暴露 Mcp-Session-Id",
+          "Mcp-Session-Id" in hd.get("access-control-expose-headers", ""),
+          hd.get("access-control-expose-headers", ""))
+    status, hd, data, raw = _http(http_port, "GET", "/healthz")
+    check("HTTP /healthz ok", status == 200 and data.get("ok") is True, raw[:80])
+    status, hd, data, raw = _http(http_port, "GET", "/mcp", headers={"Mcp-Session-Id": sid})
+    check("HTTP GET /mcp 405", status == 405, str(status))
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/list", "params": {}},
+        {"Mcp-Session-Id": "does-not-exist"},
+    )
+    check("HTTP 未知会话 404", status == 404, str(status))
+    status, hd, data, raw = _http(http_port, "DELETE", "/mcp", headers={"Mcp-Session-Id": sid})
+    check("HTTP DELETE 会话 200", status == 200, str(status))
+    status, hd, data, raw = _http(
+        http_port, "POST", "/mcp",
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/list", "params": {}},
+        {"Mcp-Session-Id": sid},
+    )
+    check("HTTP 删除后 404", status == 404, str(status))
+finally:
+    _stop(http_proc)
+
+print("\n=== O. HTTP Bearer token ===")
+token_proc, token_port = _start_http("--token", "secret")
+try:
+    req = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+           "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                      "clientInfo": {"name": "token-test", "version": "0"}}}
+    check("HTTP token 缺失 401",
+          _http(token_port, "POST", "/mcp", req)[0] == 401)
+    check("HTTP token 错误 401",
+          _http(token_port, "POST", "/mcp", req,
+                {"Authorization": "Bearer wrong"})[0] == 401)
+    check("HTTP token 正确 200",
+          _http(token_port, "POST", "/mcp", req,
+                {"Authorization": "Bearer secret"})[0] == 200)
+finally:
+    _stop(token_proc)
 
 print("\n=== 结果: %d 通过 / %d 失败 ===" % (PASS, FAIL))
 if FAILED:
