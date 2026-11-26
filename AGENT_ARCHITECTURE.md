@@ -8,7 +8,7 @@
 
 ## 0. 摘要
 
-ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2010 条断言（1927 平台 + 83 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
+ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2032 条断言（1927 平台 + 105 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
 
 本设计选择：
 
@@ -22,11 +22,11 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 
 ### 0.1 实现状态（2026-11-26）
 
-- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**15 个工具**、stdio + Streamable HTTP MCP、12 个错误码、**83 条单测**（`devtools/test_agent.py`）。
+- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**15 个工具**、stdio + Streamable HTTP MCP、12 个错误码、**83 条单测**（`devtools/test_agent.py`）+ **20 条黄金任务**（`agent/eval`）。
 - 已补内核 `Construction.discard_last_history()`；`ggb_move` 进撤销历史。
 - M1 已完成：`ggb_checkpoint` / `ggb_render` / `ggb_export` / `ggb_load`，SVG 2D/3D 可视。
 - M2 HTTP 已完成（2026-11-26）：`POST /mcp`、`Mcp-Session-Id`、SSE、CORS、Bearer token、`/healthz`。
-- 尚未实现（M2/M3）：PNG 实测、20 条黄金任务、`verify/prove`、Jupyter SDK。
+- 尚未实现（M2/M3）：PNG 实测、50 条扩展评测、`verify/prove`、Jupyter SDK。
 
 ---
 
@@ -42,7 +42,7 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 | 撤销 | 快照式；`UNDO_LIMIT=200`；`snapshot()/restore()` | Agent 可回滚错误构造 |
 | 序列化 | `.ggk`（JSON）、`.ggb`（XML）、`.ggs`（脚本） | 可持久化、可交换、可回归 |
 | 渲染 | `kernel/svg_io.py:17 export_svg`、`:536 export_svg3d` | 2D/3D 视觉反馈 |
-| 质量 | 11 步检测、2010 断言（含 Agent 83） | 适配层可复用同一套回归门禁 |
+| 质量 | 11 步检测、2032 断言（含 Agent 105） | 适配层可复用同一套回归门禁 |
 
 ### 1.2 为什么是 MCP，而不是“让 Agent 点 GUI”
 
@@ -547,15 +547,21 @@ python3 -m agent.mcp_server --transport streamable-http \
 |---|---|---|
 | 单元 | schema 生成、错误分类、inspect、trace、checkpoint | pytest / 现有 devtools |
 | 协议 | initialize / tools/list / tools/call / resources/read / 非法 JSON / 未知工具 | MCP 客户端或 stdio 脚本 |
-| 集成 | 10–50 条黄金任务：构造→inspect→render→不变量 | `agent/tests` + 评测 runner |
+| 集成 | 20 条黄金任务：构造→inspect→render→不变量 | `agent/eval` runner |
 | 回归 | 现有 1927 断言不倒退 | `run_all_detection.sh` |
 | 安全 | 不可信模式禁用命令、超限、路径拒绝 | 单测 |
+
+**黄金任务集（20 条，M2）**
+
+- `agent/eval/tasks.py`：每题含自然语言题面、参考 `commands`、可机检 `checks`、渲染模式；覆盖 2D 构造/度量、变换、函数、3D 度量，全部跑 SVG。
+- `agent/eval/run.py`：`python3 -m agent.eval.run`（人读）/ `--json`（报告）/ `--task id`；`evaluate_task(task, commands=...)` 可换成模型输出复用同一组不变量。
+- `devtools/test_agent_eval.py`：20 任务 + 任务数 + 错误期望拒绝 = **22 断言**；已接入 `run_scope agent` 与全量第 11 步。
 
 **v0 验收**
 
 - 客户端可完成：`initialize → tools/list(15) → batch(10 条) → inspect → render SVG → undo/redo → checkpoint/restore → 原子回滚`。
-- 20 条黄金任务待补跑（M2，2D 为主）。
-- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2010 断言全绿。
+- 20 条黄金任务已全部通过（20/20）；`run_scope agent` 同时覆盖 83 条单测。
+- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2032 断言全绿。
 - 所有错误带 `code + hint`；无裸异常栈返回给模型。
 
 ### 3.16 MCP 分阶段交付
@@ -564,7 +570,7 @@ python3 -m agent.mcp_server --transport streamable-http \
 |---|---|---|
 | **M0**（1–2 天，已完成 2026-11-25） | `agent/` 骨架、Session、`apply/batch/validate/inspect/undo/redo/clear`、stdio | 本地客户端可构造 10 条命令 |
 | **M1**（已完成 2026-11-26） | `render/export/load/checkpoint`；15 工具全通 | SVG 2D/3D 可视；64 条 Agent 单测 |
-| **M2**（HTTP 已完成 2026-11-26） | Streamable HTTP + token 已落地；PNG、50 任务评测、日志/指标待做 | 远程客户端可用；评测报告 |
+| **M2**（HTTP + 黄金任务已完成 2026-11-26） | Streamable HTTP + token、20 条黄金任务已落地；PNG、日志/指标待做 | 远程客户端可用；20/20 评测报告 |
 | **M3** | `verify/prove`、3D 增强、Jupyter SDK | 方向 4/5 起步 |
 
 ---
@@ -711,7 +717,7 @@ step_budget: 12
 - [x] `agent/mcp_server.py`：stdio JSON-RPC，`initialize/tools/list/tools/call/resources`。
 - [x] `agent/errors.py`：12 个错误码 + 分类器。
 - [x] 内核补 `discard_last_history()`（含单测）。
-- [ ] 20 条黄金任务；83 条单测已通过。
-- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2010 断言全绿（2026-11-26）。
+- [x] 20 条黄金任务（20/20）+ 83 条单测 + 22 条评测断言。
+- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2032 断言全绿（2026-11-26）。
 
-> P0 + M1 + M2 HTTP 已落地（2026-11-26）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；M2 余下 PNG、黄金任务与指标。
+> P0 + M1 + M2（HTTP + 黄金任务）已落地（2026-11-26）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；M2 余下 PNG 与指标。
