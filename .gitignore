@@ -14,6 +14,7 @@
 *.py[cod]
 *.run.log
 *.swp
+*.svg
 .DS_Store
 .audit_cmds.txt
 .idea/
