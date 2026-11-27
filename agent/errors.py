@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 from kernel.elements import GeoError
 
-# 12 个稳定错误码（与 AGENT_ARCHITECTURE.md §3.6 对齐）
+# 13 个稳定错误码（与 AGENT_ARCHITECTURE.md §3.6 对齐）
 ERROR_CODES: Dict[str, str] = {
     "E_PARSE": "JSON/命令文本无法解析",
     "E_UNKNOWN_COMMAND": "未知工具或命令",
@@ -21,6 +21,7 @@ ERROR_CODES: Dict[str, str] = {
     "E_NOT_FOUND": "标签/对象不存在",
     "E_DEPENDENCY": "依赖缺失或依赖图不一致",
     "E_GEOMETRY": "几何条件不成立（无交点/退化/平行等）",
+    "E_VALIDATION": "预校验未通过（ggb_validate 有失败行）",
     "E_STATE": "当前状态不允许该操作（锁定/派生/历史为空等）",
     "E_LIMIT": "超过批量/元素/长度上限",
     "E_UNSUPPORTED": "内核暂不支持该能力",
@@ -72,17 +73,37 @@ _RULES = (
 )
 
 
+# 高频错误的可执行修复建议（顺序与 _RULES 独立）。
+_HINTS = (
+    ("元组后有多余内容",
+     "点不能参与 + - * / 四则运算；定比分点用 Dilate[点, 比例, 中心]，例如 D=Dilate[C,2/3,A]"),
+    ("找不到点",
+     "该点可能在上一条命令中创建失败；先检查前一行，或先 ggb_validate 全量试跑"),
+    ("找不到对象",
+     "该对象可能在上一条命令中创建失败；检查标签拼写/大小写，或先 ggb_validate"),
+    ("标签", "标签已存在时换一个名字，或先 ggb_inspect 查看现有标签"),
+)
+
+
+def _hint_for(msg: str) -> Optional[str]:
+    for key, hint in _HINTS:
+        if key in msg:
+            return hint
+    return None
+
+
 def classify(exc: BaseException) -> AgentError:
     """把内核异常/文本转成 AgentError（不改变原始消息）。"""
     if isinstance(exc, AgentError):
         return exc
     msg = str(exc) or exc.__class__.__name__
+    hint = _hint_for(msg)
     if isinstance(exc, GeoError):
         for code, keys in _RULES:
             if any(k in msg for k in keys):
-                return AgentError(code, msg)
-        return AgentError("E_GEOMETRY", msg)
-    return AgentError("E_INTERNAL", msg)
+                return AgentError(code, msg, hint=hint)
+        return AgentError("E_GEOMETRY", msg, hint=hint)
+    return AgentError("E_INTERNAL", msg, hint=hint)
 
 
 def from_message(message: str) -> AgentError:

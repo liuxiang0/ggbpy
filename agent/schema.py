@@ -128,7 +128,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
     },
     {
         "name": "ggb_render",
-        "description": "把当前构造渲染为 SVG 或 PNG。2D 用当前视口；3D 用 yaw/pitch 正交投影。",
+        "description": "把当前构造渲染为 SVG 或 PNG。默认自动取景并显示完整 2D/3D 坐标系；用户明确说不要某轴时才用 axes 排除。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -149,6 +149,16 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "height": {"type": "integer", "minimum": 100, "maximum": 3000, "default": 700},
                 "yaw": {"type": "number", "description": "3D 水平角，默认 -0.62"},
                 "pitch": {"type": "number", "description": "3D 俯仰角，默认 -0.52（负值为俯视）"},
+                "axes": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["x", "y", "z"]},
+                    "description": "要显示的坐标轴，默认全部；只隐藏用户明确排除的轴（如不要 y 轴传 [\"x\",\"z\"]；空数组表示不要坐标系）",
+                },
+                "fit": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "2D 自动取景包住有效图形（含原点）；给 view 时以 view 为准",
+                },
             },
             "additionalProperties": False,
         },

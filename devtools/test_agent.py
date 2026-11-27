@@ -161,7 +161,10 @@ s = AgentSession()
 s.batch(["A=(1,1)", "B=(4,2)", "s=Segment[A,B]"])
 r = s.render()
 check("render 默认 SVG", r["format"] == "svg" and "<svg" in r["svg"], r["format"])
-check("render 默认 2D 视口", r["view"] == [-10.0, 10.0, -7.0, 7.0], str(r["view"]))
+v = r["view"]
+check("render 默认自动取景含原点/对象",
+      v[0] <= 0 <= v[1] and v[2] <= 0 <= v[3] and v[1] >= 4 and v[3] >= 2, str(v))
+check("render 默认 axes=x,y", r["axes"] == ["x", "y"] and 'data-axes="x,y"' in r["svg"], str(r["axes"]))
 r2 = s.render(view=[-2, 6, -1, 5], width=400, height=300)
 check("render 自定义视口/尺寸", r2["view"] == [-2.0, 6.0, -1.0, 5.0]
       and r2["width"] == 400 and r2["height"] == 300, str(r2["view"]))
@@ -171,8 +174,18 @@ s3 = AgentSession()
 s3.batch(["A=(1,1,1)", "B=(4,2,2)", "s=Segment[A,B]"])
 r3 = s3.render(mode="3d")
 check("3D render 成功", r3["mode"] == "3d" and "<svg" in r3["svg"], r3["mode"])
+check("3D 默认 axes=x,y,z",
+      r3["axes"] == ["x", "y", "z"] and 'data-axes="x,y,z"' in r3["svg"], str(r3["axes"]))
 r4 = s3.render(yaw=-0.5)
 check("传 yaw 自动推断 3D", r4["mode"] == "3d", r4["mode"])
+r5 = s.render(axes=["x"], width=400, height=300)
+check("2D 只显示 x 轴", r5["axes"] == ["x"]
+      and 'data-axes="x"' in r5["svg"] and ">y</text>" not in r5["svg"], str(r5["axes"]))
+r6 = s.render(axes=[], width=400, height=300)
+check("2D 关闭坐标系", r6["axes"] == [] and "ggb-axes" not in r6["svg"], str(r6["axes"]))
+r7 = s3.render(mode="3d", axes=["x", "z"])
+check("3D 隐藏 y 轴保留 x/z", r7["axes"] == ["x", "z"]
+      and 'data-axes="x,z"' in r7["svg"] and ">y</text>" not in r7["svg"], str(r7["axes"]))
 
 print("\n=== L. export / load ===")
 s = AgentSession()

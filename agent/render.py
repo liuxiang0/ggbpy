@@ -53,6 +53,75 @@ def normalize_view(view: Any) -> Tuple[float, float, float, float]:
     return (xmin, xmax, ymin, ymax)
 
 
+def normalize_axes(axes: Any, mode: str) -> Tuple[str, ...]:
+    """归一化坐标轴集合：默认全部；只保留当前维度支持的轴。"""
+    if axes is None:
+        raw = ["x", "y"] if mode == "2d" else ["x", "y", "z"]
+    elif isinstance(axes, str):
+        low = axes.strip().lower()
+        if low in ("", "all"):
+            raw = ["x", "y", "z"]
+        elif low in ("none", "off", "false"):
+            raw = []
+        else:
+            raw = [part for part in low.replace(",", " ").split() if part]
+    elif isinstance(axes, (list, tuple)):
+        raw = list(axes)
+    else:
+        raise AgentError("E_BAD_ARGS", "axes 必须是数组或字符串")
+    allowed = ("x", "y") if mode == "2d" else ("x", "y", "z")
+    out: List[str] = []
+    for item in raw:
+        if not isinstance(item, str) or item.strip().lower() not in ("x", "y", "z"):
+            raise AgentError("E_BAD_ARGS", "axes 只能包含 x/y/z", hint="例如 axes=[\"x\",\"z\"]")
+        name = item.strip().lower()
+        if name in allowed and name not in out:
+            out.append(name)
+    return tuple(out)
+
+
+def _fit_view(cons: Construction, width: int, height: int,
+              axes: Tuple[str, ...]) -> Optional[Tuple[float, float, float, float]]:
+    """按有限对象包围盒自动取景；显示坐标系时把原点纳入视野。"""
+    xs: List[float] = []
+    ys: List[float] = []
+    for el in cons.elements.values():
+        if getattr(el, "visible", True) is False:
+            continue
+        kind = getattr(el, "kind", "")
+        if kind == "point":
+            if getattr(el, "z", None) is not None:
+                continue
+            xs.append(float(el.x)); ys.append(float(el.y))
+        elif kind == "segment":
+            xs.extend([float(el.x1), float(el.x2)]); ys.extend([float(el.y1), float(el.y2)])
+        elif kind in ("circle", "arc", "sector", "semicircle"):
+            cx, cy, r = float(getattr(el, "cx", 0)), float(getattr(el, "cy", 0)), float(getattr(el, "r", 0))
+            xs.extend([cx - r, cx + r]); ys.extend([cy - r, cy + r])
+        elif kind == "polygon":
+            xs.extend(float(v) for v in getattr(el, "xs", []))
+            ys.extend(float(v) for v in getattr(el, "ys", []))
+        elif kind in ("text", "label") and hasattr(el, "x") and hasattr(el, "y"):
+            xs.append(float(el.x)); ys.append(float(el.y))
+    if not xs:
+        return None
+    if axes:
+        xs.extend([0.0, 0.0]); ys.extend([0.0, 0.0])
+    pad = 0.08
+    xmin, xmax = min(xs), max(xs)
+    ymin, ymax = min(ys), max(ys)
+    dx = max(xmax - xmin, 1.0) * (1.0 + 2.0 * pad)
+    dy = max(ymax - ymin, 1.0) * (1.0 + 2.0 * pad)
+    target = float(width) / float(height)
+    if dx / dy < target:
+        dx = dy * target
+    else:
+        dy = dx / target
+    cx = (xmin + xmax) / 2.0
+    cy = (ymin + ymax) / 2.0
+    return (cx - dx / 2.0, cx + dx / 2.0, cy - dy / 2.0, cy + dy / 2.0)
+
+
 def _size(value: Any, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise AgentError("E_BAD_ARGS", "%s 必须是整数" % name)
@@ -90,6 +159,8 @@ def render(
     mode: Optional[str] = None,
     yaw: Optional[float] = None,
     pitch: Optional[float] = None,
+    axes: Any = None,
+    fit: bool = True,
 ) -> Dict[str, Any]:
     """渲染当前构造；返回可直接放进 MCP content 的文本/图片数据。"""
     if not isinstance(fmt, str) or fmt.lower() not in ("svg", "png"):
@@ -103,16 +174,23 @@ def render(
     if not isinstance(mode, str) or mode.lower() not in ("2d", "3d"):
         raise AgentError("E_BAD_ARGS", "mode 必须是 2d 或 3d")
     mode = mode.lower()
+    axis_set = normalize_axes(axes, mode)
 
     try:
         if mode == "3d":
             yaw_v = DEFAULT_YAW if yaw is None else _number(yaw, "yaw")
             pitch_v = DEFAULT_PITCH if pitch is None else _number(pitch, "pitch")
-            svg = export_svg3d(cons, w, h, yaw_v, pitch_v)
+            svg = export_svg3d(cons, w, h, yaw_v, pitch_v, axes=axis_set)
             view_out: Optional[List[float]] = None
         else:
-            view_t = normalize_view(view)
-            svg = export_svg(cons, view_t, w, h)
+            if view is not None:
+                view_t = normalize_view(view)
+            elif fit:
+                fitted = _fit_view(cons, w, h, axis_set)
+                view_t = fitted if fitted is not None else DEFAULT_VIEW
+            else:
+                view_t = DEFAULT_VIEW
+            svg = export_svg(cons, view_t, w, h, axes=axis_set, grid=bool(axis_set))
             view_out = list(view_t)
     except GeoError as exc:
         raise classify(exc) from exc
@@ -122,6 +200,7 @@ def render(
         "width": w,
         "height": h,
         "view": view_out,
+        "axes": list(axis_set),
     }
     if fmt == "png":
         png = _to_png(svg, w, h)

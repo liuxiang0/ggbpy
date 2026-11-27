@@ -11,11 +11,17 @@ import re
 from typing import List, Tuple
 
 from .elements import _fmt as _f
-from .tolerance import COARSE  # 统一数值容差（见 kernel/tolerance.py）
+from .tolerance import COARSE, COORD  # 统一数值容差（见 kernel/tolerance.py）
+
+
+def _tick(value: float) -> str:
+    """坐标轴刻度文字：去掉浮点尾差，0 由调用方跳过。"""
+    text = ("%.10g" % float(value))
+    return "0" if text == "-0" else text
 
 
 def export_svg(cons, view: Tuple[float, float, float, float], width: int = 1000,
-               height: int = 620) -> str:
+               height: int = 620, axes=("x", "y"), grid: bool = True) -> str:
     xmin, xmax, ymin, ymax = view
     w, h = width, height
     s = min(w / (xmax - xmin), h / (ymax - ymin))
@@ -32,26 +38,66 @@ def export_svg(cons, view: Tuple[float, float, float, float], width: int = 1000,
                + '" viewBox="0 0 ' + str(w) + ' ' + str(h) + '">')
     out.append('  <rect width="100%" height="100%" fill="#ffffff"/>')
 
-    # 网格与坐标轴
+    axis_set = set(axes or ())
     step = 1.0
     raw = 60 / s
     pow10 = 10 ** math.floor(math.log10(raw))
     m = raw / pow10
     step = (1 if m < 1.5 else 2 if m < 3.5 else 5 if m < 7.5 else 10) * pow10
-    out.append('  <g stroke="#f3f4f6" stroke-width="1">')
-    x = math.ceil(xmin / step) * step
-    while x <= xmax:
-        out.append('    <line x1="' + str(X(x)) + '" y1="0" x2="' + str(X(x)) + '" y2="' + str(h) + '"/>')
-        x += step
-    y = math.ceil(ymin / step) * step
-    while y <= ymax:
-        out.append('    <line x1="0" y1="' + str(Y(y)) + '" x2="' + str(w) + '" y2="' + str(Y(y)) + '"/>')
-        y += step
-    out.append('  </g>')
-    out.append('  <g stroke="#9ca3af" stroke-width="1.5">')
-    out.append('    <line x1="0" y1="' + str(Y(0)) + '" x2="' + str(w) + '" y2="' + str(Y(0)) + '"/>')
-    out.append('    <line x1="' + str(X(0)) + '" y1="0" x2="' + str(X(0)) + '" y2="' + str(h) + '"/>')
-    out.append('  </g>')
+
+    if grid and axis_set:
+        out.append('  <g stroke="#f3f4f6" stroke-width="1">')
+        x = math.ceil(xmin / step) * step
+        while x <= xmax:
+            out.append('    <line x1="' + str(X(x)) + '" y1="0" x2="' + str(X(x)) + '" y2="' + str(h) + '"/>')
+            x += step
+        y = math.ceil(ymin / step) * step
+        while y <= ymax:
+            out.append('    <line x1="0" y1="' + str(Y(y)) + '" x2="' + str(w) + '" y2="' + str(Y(y)) + '"/>')
+            y += step
+        out.append('  </g>')
+
+    if axis_set:
+        hide_y = "y" not in axis_set
+        hide_x = "x" not in axis_set
+        out.append('  <g class="ggb-axes" data-axes="' + ",".join(
+            a for a in ("x", "y") if a in axis_set) + '" stroke="#9ca3af" stroke-width="1.5">')
+        if not hide_x and ymin <= 0 <= ymax:
+            y0 = Y(0)
+            out.append('    <line x1="0" y1="' + str(y0) + '" x2="' + str(w) + '" y2="' + str(y0) + '"/>')
+            out.append('    <polygon points="%s,%s %s,%s %s,%s" fill="#9ca3af" stroke="none"/>'
+                       % (w - 1, y0, w - 9, y0 - 4, w - 9, y0 + 4))
+            out.append('    <text x="%s" y="%s" font-size="13" fill="#6b7280" text-anchor="end">x</text>'
+                       % (w - 8, y0 - 6))
+            x = math.ceil(xmin / step) * step
+            while x <= xmax:
+                if abs(x) > step * COORD:
+                    tx = X(x)
+                    out.append('    <line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#9ca3af"/>'
+                               % (tx, y0 - 3, tx, y0 + 3))
+                    out.append('    <text x="%s" y="%s" font-size="11" fill="#6b7280" text-anchor="middle">%s</text>'
+                               % (tx, y0 + 15, _tick(x)))
+                x += step
+        if not hide_y and xmin <= 0 <= xmax:
+            x0 = X(0)
+            out.append('    <line x1="' + str(x0) + '" y1="0" x2="' + str(x0) + '" y2="' + str(h) + '"/>')
+            out.append('    <polygon points="%s,%s %s,%s %s,%s" fill="#9ca3af" stroke="none"/>'
+                       % (x0, 1, x0 - 4, 9, x0 + 4, 9))
+            out.append('    <text x="%s" y="%s" font-size="13" fill="#6b7280">y</text>'
+                       % (x0 + 8, 14))
+            y = math.ceil(ymin / step) * step
+            while y <= ymax:
+                if abs(y) > step * COORD:
+                    ty = Y(y)
+                    out.append('    <line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#9ca3af"/>'
+                               % (x0 - 3, ty, x0 + 3, ty))
+                    out.append('    <text x="%s" y="%s" font-size="11" fill="#6b7280" text-anchor="end">%s</text>'
+                               % (x0 - 5, ty + 4, _tick(y)))
+                y += step
+        if not hide_x and not hide_y and xmin <= 0 <= xmax and ymin <= 0 <= ymax:
+            out.append('    <text x="%s" y="%s" font-size="12" fill="#6b7280">O</text>'
+                       % (X(0) + 5, Y(0) + 15))
+        out.append('  </g>')
 
     colors = {"line": "#2563eb", "segment": "#059669", "ray": "#0d9488", "circle": "#7c3aed",
               "polygon": "#3b82f6", "function": "#0f766e", "conic": "#7c3aed",
@@ -534,7 +580,8 @@ def _scene_points(cons) -> List[List[float]]:
 
 
 def export_svg3d(cons, width: int = 1000, height: int = 700, yaw: float = -0.62,
-                 pitch: float = -0.52, face_budget: int = 4000) -> str:
+                 pitch: float = -0.52, face_budget: int = 4000,
+                 axes=()) -> str:
     """把 3D 场景导出为 SVG（正交投影 + 画家算法）。
 
     注意俯仰号约定：`pitch > 0` 是**从下往上看**，`pitch < 0` 才是俯视 ——
@@ -556,6 +603,22 @@ def export_svg3d(cons, width: int = 1000, height: int = 700, yaw: float = -0.62,
     pts = _scene_points(cons)
     if not pts:
         raise GeoError("3D 场景为空（没有可投影的几何数据）")
+
+    # 坐标系：按场景跨度取轴长；轴端点和原点进入取景包围盒，保证默认可见。
+    axis_set = tuple(a for a in ("x", "y", "z") if a in set(axes or ()))
+    axis_ends = []
+    origin3 = [0.0, 0.0, 0.0]
+    if axis_set:
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        zs = [p[2] for p in pts]
+        span = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs), 1.0)
+        axis_len = span * 1.15
+        for name in axis_set:
+            end = [0.0, 0.0, 0.0]
+            end["xyz".index(name)] = axis_len
+            axis_ends.append((name, end))
+        pts = pts + [origin3] + [end for _, end in axis_ends]
     us = [rot(p)[0] for p in pts]
     vs = [rot(p)[1] for p in pts]
     umin, umax = min(us), max(us)
@@ -571,6 +634,10 @@ def export_svg3d(cons, width: int = 1000, height: int = 700, yaw: float = -0.62,
         u, v, z = rot(p)
         return (round((u - cu) * s + w / 2.0, 2), round(h / 2.0 - (v - cv) * s, 2), z)
 
+    axis_draw = []
+    for name, end in axis_ends:
+        p0, p1 = P(origin3), P(end)
+        axis_draw.append((name, p0, p1))
     polys: List[Tuple[float, str, str]] = []      # (depth, 多边形点串, 样式)
     lines: List[Tuple[float, str, str]] = []      # (depth, 折线点串, 样式)
     dots: List[Tuple[float, float, float, str]] = []   # (depth, x, y, 标签)
@@ -679,6 +746,23 @@ def export_svg3d(cons, width: int = 1000, height: int = 700, yaw: float = -0.62,
     # 注意：desc 是 XML 文本，**不能出现裸 '<'**（`pitch<0` 会让 SVG 变成非法 XML ✗）
     out.append('  <desc>ggbpy 3D 投影导出（yaw=%.3f pitch=%.3f；pitch 取负值即俯视）</desc>' % (yaw, pitch))
     out.append('  <rect width="100%" height="100%" fill="#ffffff"/>')
+    if axis_draw:
+        out.append('  <g class="ggb-axes" data-axes="' + ",".join(a for a, _, _ in axis_draw)
+                   + '" stroke="#9ca3af" stroke-width="1.5" fill="#6b7280">')
+        for name, p0, p1 in axis_draw:
+            out.append('    <line x1="%s" y1="%s" x2="%s" y2="%s"/>'
+                       % (p0[0], p0[1], p1[0], p1[1]))
+            dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+            norm = math.hypot(dx, dy) or 1.0
+            ux, uy = dx / norm, dy / norm
+            px, py = -uy, ux
+            bx, by = p1[0] - ux * 9, p1[1] - uy * 9
+            out.append('    <polygon points="%s,%s %s,%s %s,%s" fill="#9ca3af" stroke="none"/>'
+                       % (p1[0], p1[1], round(bx + px * 4, 2), round(by + py * 4, 2),
+                          round(bx - px * 4, 2), round(by - py * 4, 2)))
+            out.append('    <text x="%s" y="%s" font-size="13" fill="#6b7280">%s</text>'
+                       % (round(p1[0] + 6, 1), round(p1[1] - 6, 1), _esc(name)))
+        out.append('  </g>')
     for _z, pts_s, col in polys:
         col, _, op = col.partition("|")   # 注意分隔符不能用 '#'（颜色本身就是 #rrggbb）
         out.append('  <polygon points="' + pts_s + '" fill="' + col

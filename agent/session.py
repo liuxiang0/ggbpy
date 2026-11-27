@@ -448,17 +448,21 @@ class AgentSession:
         mode: Optional[str] = None,
         yaw: Optional[float] = None,
         pitch: Optional[float] = None,
+        axes: Any = None,
+        fit: bool = True,
     ) -> Dict[str, Any]:
         with self._lock:
             return render_module.render(
                 self.cons,
                 fmt=fmt,
-                view=self.view if view is None else view,
+                view=view if view is not None else (None if fit else self.view),
                 width=width,
                 height=height,
                 mode=mode,
                 yaw=yaw,
                 pitch=pitch,
+                axes=axes,
+                fit=fit,
             )
 
     def export(self, fmt: str = "ggk") -> Dict[str, Any]:

@@ -133,7 +133,7 @@ def _tool_checkpoint(session: AgentSession, args: Dict[str, Any]) -> Dict[str, A
 
 
 def _tool_render(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
-    _reject_unknown(args, ["format", "mode", "view", "width", "height", "yaw", "pitch"])
+    _reject_unknown(args, ["format", "mode", "view", "width", "height", "yaw", "pitch", "axes", "fit"])
     fmt = args.get("format", "svg")
     if not isinstance(fmt, str):
         raise AgentError("E_BAD_ARGS", "format 必须是 svg 或 png")
@@ -152,6 +152,8 @@ def _tool_render(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
         mode=mode,
         yaw=_opt_number(args, "yaw"),
         pitch=_opt_number(args, "pitch"),
+        axes=args.get("axes"),
+        fit=_opt_bool(args, "fit", True),
     )
 
 
@@ -228,6 +230,17 @@ def call_tool(session: AgentSession, name: str, args: Any = None) -> Dict[str, A
         state = data.get("state") if isinstance(data, dict) else None
         if not isinstance(state, dict):
             state = _safe_state(session)
+        if name == "ggb_validate" and isinstance(data, dict) and data.get("valid") is False:
+            failed = [r for r in data.get("results", []) if not r.get("ok")]
+            first = failed[0] if failed else {}
+            err = AgentError(
+                "E_VALIDATION",
+                "预校验未通过：%d 条命令失败" % len(failed),
+                hint="查看 data.results；修正失败行后重试，或直接 ggb_batch 获取逐行错误",
+                details={"failed": len(failed), "first": first},
+            )
+            return {"ok": False, "error": err.to_dict(), "data": data,
+                    "created": created, "state": state, "warnings": []}
         return {"ok": True, "data": data, "created": created, "state": state, "warnings": []}
     except AgentError as exc:
         return {"ok": False, "error": exc.to_dict(), "state": _safe_state(session)}

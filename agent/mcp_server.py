@@ -22,6 +22,7 @@ from typing import Any, Dict, Optional, TextIO
 from . import __version__
 from .errors import AgentError
 from .schema import TOOL_DEFS
+from .cookbook import COOKBOOK
 from .session import AgentSession
 from .tools import call_tool
 
@@ -38,6 +39,8 @@ RESOURCES = [
      "description": "190 条命令的名称/显示名/签名/别名"},
     {"uri": "ggbpy://tools", "name": "MCP 工具 schema", "mimeType": "application/json",
      "description": "tools/list 的同一份静态定义"},
+    {"uri": "ggbpy://cookbook", "name": "Agent 构造手册", "mimeType": "text/markdown",
+     "description": "推荐流程、语法硬规则、常用模板、渲染/坐标轴约定"},
     {"uri": "ggbpy://render/current.svg", "name": "当前 2D 渲染", "mimeType": "image/svg+xml",
      "description": "当前构造的 SVG 预览（与会话默认视口一致）"},
 ]
@@ -63,6 +66,14 @@ def _read_resource(session: AgentSession, uri: str) -> Dict[str, Any]:
         payload = session.commands(None, 190)
     elif uri == "ggbpy://tools":
         payload = {"tools": TOOL_DEFS}
+    elif uri == "ggbpy://cookbook":
+        return {
+            "contents": [{
+                "uri": uri,
+                "mimeType": "text/markdown",
+                "text": COOKBOOK,
+            }]
+        }
     elif uri == "ggbpy://render/current.svg":
         rendered = session.render(fmt="svg")
         return {
@@ -113,7 +124,7 @@ def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
                 "resources": {"subscribe": False, "listChanged": False},
             },
             "serverInfo": {"name": SERVER_NAME, "version": __version__},
-            "instructions": "ggbpy 几何工具服务（15 工具）。先 ggb_commands / ggb_validate，再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render。",
+            "instructions": "ggbpy 几何工具服务（15 工具）。先读 ggbpy://cookbook，再 ggb_commands / ggb_validate（检查 data.valid），再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render。默认 fit=true、显示完整坐标系；用户明确说不要某轴时才传 axes 排除。",
         })
     if method == "ping":
         return _ok(req_id, {})
