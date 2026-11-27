@@ -1,0 +1,198 @@
+{
+ "format": "ggk",
+ "version": 5,
+ "order": [
+  "A",
+  "B",
+  "C",
+  "a",
+  "D",
+  "E",
+  "F",
+  "b",
+  "G",
+  "H",
+  "I",
+  "c",
+  "d",
+  "J",
+  "e"
+ ],
+ "defns": {
+  "A": "A=(-19.087884,-21.752053,0)",
+  "B": "B=(-16.845684,-25.684453,0)",
+  "C": "C=(0,0,8)",
+  "a": "a=Pyramid[A,B,C]",
+  "D": "D=(8.297246,1.411714,0)",
+  "E": "E=(3.6722,4.5916,0)",
+  "F": "F=(0,0,3)",
+  "b": "b=Tetrahedron[D,E,F]",
+  "G": "G=(-8.804066,-0.184088,0)",
+  "H": "H=(-4.930044,7.043937,0)",
+  "I": "I=(-7.124536,4.365019,0)",
+  "c": "c=Octahedron[G,H,I]",
+  "d": "d=Sphere[A,B]",
+  "J": "J=(-0.140062,-1.963394,0)",
+  "e": "e=Dodecahedron[I,H,J]"
+ },
+ "styles": {
+  "A": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "B": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "C": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "a": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "D": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "E": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "F": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "b": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "G": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "H": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "I": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "c": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "d": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "J": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "e": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ]
+ },
+ "images": {},
+ "meshes": {},
+ "macros": {
+  "tri2": {
+   "name": "tri2",
+   "params": [
+    "A",
+    "B",
+    "C"
+   ],
+   "defns": [
+    "tri=Polygon[%1,%2,%3]"
+   ],
+   "outputs": [
+    "tri"
+   ]
+  },
+  "tri2_c8059a": {
+   "name": "tri2_c8059a",
+   "params": [
+    "A",
+    "B",
+    "C"
+   ],
+   "defns": [
+    "tri=Polygon[%1,%2,%3]"
+   ],
+   "outputs": [
+    "tri"
+   ]
+  },
+  "tri2_1c74e7": {
+   "name": "tri2_1c74e7",
+   "params": [
+    "A",
+    "B",
+    "C"
+   ],
+   "defns": [
+    "tri=Polygon[%1,%2,%3]"
+   ],
+   "outputs": [
+    "tri"
+   ]
+  }
+ },
+ "values": {},
+ "view": [
+  -23.01123595505618,
+  23.01123595505618,
+  -10.0,
+  10.0
+ ]
+}

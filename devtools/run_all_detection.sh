@@ -36,7 +36,7 @@ step "7/11 2D/平台 API 检测矩阵" "$PY" -B devtools/test_2d_api.py --base "
 step "8/11 3D 三层检测矩阵（内核/API/浏览器）" env GGBPY_BASE="$BASE" bash devtools/run_3d_detection.sh
 step "9/11 2D 前端回归矩阵（编辑栏/CAS/分享/图片/导出/工具）" env GGBPY_BASE="$BASE" node devtools/verify_2d_ui_matrix.js
 step "10/11 微积分/求根回归" "$PY" -B devtools/test_mixed_smoke.py 2>/dev/null || true
-step "11/11 代码质量 + Agent 适配层检测（宽泛捕获说明/预算/收窄抽查/文档批次完整性/Session/MCP/黄金任务）" bash -c '"$PY" -B devtools/test_quality.py && "$PY" -B devtools/test_agent.py && "$PY" -B devtools/test_agent_eval.py'
+step "11/11 代码质量 + Agent 适配层检测（宽泛捕获说明/预算/收窄抽查/文档批次完整性/Session/MCP/黄金任务/share 示例）" bash -c '"$PY" -B devtools/test_quality.py && "$PY" -B devtools/test_agent.py && "$PY" -B devtools/test_agent_eval.py && "$PY" -B devtools/test_share_ggk.py'
 
 echo ""
 echo "==================================================================="

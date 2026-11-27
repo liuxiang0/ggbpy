@@ -1,0 +1,479 @@
+{
+ "format": "ggk",
+ "version": 5,
+ "order": [
+  "A",
+  "B",
+  "C",
+  "D",
+  "E",
+  "a",
+  "b",
+  "c",
+  "F",
+  "G",
+  "u",
+  "d",
+  "e",
+  "f",
+  "H",
+  "g",
+  "I",
+  "J",
+  "h",
+  "i",
+  "j",
+  "k",
+  "K",
+  "l",
+  "L",
+  "m",
+  "n",
+  "M",
+  "N",
+  "o",
+  "O",
+  "p",
+  "q",
+  "P",
+  "Q",
+  "r",
+  "R",
+  "S",
+  "s",
+  "T",
+  "U",
+  "V",
+  "t",
+  "W",
+  "X",
+  "Y",
+  "v",
+  "Z",
+  "A_1",
+  "B_1",
+  "w"
+ ],
+ "defns": {
+  "A": "A=(-1.4115,-3.9753,0)",
+  "B": "B=(3.6439,-3.3657,0)",
+  "C": "C=(-3.4026,0.6326)",
+  "D": "D=(1.5728,-0.7688)",
+  "E": "E=(3.3128,2.4385)",
+  "a": "a=Segment[C,D]",
+  "b": "b=Line[D,E]",
+  "c": "c=Ray[E,C]",
+  "F": "F=(-1.5027,3.6235)",
+  "G": "G=(0.9521,5.1378)",
+  "u": "u=Vector[F,G]",
+  "d": "d=PerpendicularBisector[a]",
+  "e": "e=Line[C,b]",
+  "f": "f=Line[F,a]",
+  "H": "H=(-3.1863,2.034)",
+  "g": "g=Circle[C,H]",
+  "I": "I=(0.0021,0.0401)",
+  "J": "J=(0.9991,0.9712)",
+  "h": "h=Circle[I,J]",
+  "i": "i=Semicircle[D,J]",
+  "j": "j=Cone[g,3]",
+  "k": "k=Cylinder[h,3]",
+  "K": "K=(-10,2.719435,0)",
+  "l": "l=Segment[B,K]",
+  "L": "L=(2.803471,-10,0)",
+  "m": "m=Segment[F,L]",
+  "n": "n=Line[G,K]",
+  "M": "M=(10,-10,0)",
+  "N": "N=(8.6191,-8.8925,0)",
+  "o": "o=Sphere[M,N]",
+  "O": "O=(5.0414,-2.1472,0)",
+  "p": "p=Cube[B,O]",
+  "q": "q=Prism[E,G,F]",
+  "P": "P=(-6.960728,10,0)",
+  "Q": "Q=(-10,10,0)",
+  "r": "r=Pyramid[P,Q,K]",
+  "R": "R=(11.557533,9.177,0)",
+  "S": "S=(8.415633,7.9962,0)",
+  "s": "s=Tetrahedron[R,S,K]",
+  "T": "T=(1.154428,9.286431,0)",
+  "U": "U=(-0.705772,5.069931,0)",
+  "V": "V=(0.836728,3.773731,0)",
+  "t": "t=Octahedron[T,U,V]",
+  "W": "W=(6.832,-3.8361,0)",
+  "X": "X=(4.5708,-7.29,0)",
+  "Y": "Y=(1.3283,-8.2871,0)",
+  "v": "v=Icosahedron[W,X,Y]",
+  "Z": "Z=(-9.252718,-7.281848,0)",
+  "A_1": "A_1=(-10.487418,-10.908448,0)",
+  "B_1": "B_1=(-7.436918,-11.715848,0)",
+  "w": "w=Dodecahedron[Z,A_1,B_1]"
+ },
+ "styles": {
+  "A": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "B": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "C": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "D": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "E": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "a": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "b": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "c": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "F": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "G": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "u": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "d": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "e": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "f": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "H": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "g": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "I": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "J": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "h": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "i": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "j": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "k": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "K": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "l": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "L": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "m": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "n": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "M": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "N": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "o": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "O": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "p": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "q": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "P": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "Q": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "r": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "R": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "S": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "s": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "T": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "U": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "V": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "t": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "W": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "X": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "Y": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "v": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "Z": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "A_1": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "B_1": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ],
+  "w": [
+   "#1a1a1a",
+   true,
+   false,
+   false,
+   null
+  ]
+ },
+ "images": {},
+ "meshes": {},
+ "macros": {},
+ "values": {},
+ "view": [
+  -18.408988764044945,
+  18.408988764044945,
+  -8.0,
+  8.0
+ ]
+}

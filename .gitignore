@@ -47,6 +47,12 @@ probe*.js
 restore.js
 screenshots/
 share/*.ggk
+!share/3D_House.ggk
+!share/bike.ggk
+!share/cat_garden.ggk
+!share/ggbpy.ggk
+!share/ggbpy1.ggk
+*:Zone.Identifier
 shot3d*.png
 shot_*.png
 test_*.js
