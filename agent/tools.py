@@ -170,6 +170,16 @@ def _tool_load(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     return session.load(_need_str(args, "data"), fmt)
 
 
+def _tool_replay(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["data"])
+    return session.replay(_need_str(args, "data"))
+
+
+def _tool_diff(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["other"])
+    return session.diff(_need_str(args, "other"))
+
+
 def _tool_clear(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     _reject_unknown(args, ["confirm"])
     if "confirm" not in args:
@@ -199,6 +209,8 @@ HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = 
     "ggb_render": _tool_render,
     "ggb_export": _tool_export,
     "ggb_load": _tool_load,
+    "ggb_replay": _tool_replay,
+    "ggb_diff": _tool_diff,
     "ggb_clear": _tool_clear,
     "ggb_commands": _tool_commands,
 }

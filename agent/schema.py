@@ -165,24 +165,48 @@ TOOL_DEFS: List[Dict[str, Any]] = [
     },
     {
         "name": "ggb_export",
-        "description": "导出当前构造为 .ggk/.ggb/.json 文本；只返回内容，不写文件。",
+        "description": "导出当前构造为 .ggk/.ggb/.json/.ggc 文本；只返回内容，不写文件。",
         "inputSchema": {
             "type": "object",
-            "properties": {"format": {"type": "string", "enum": ["ggk", "ggb", "json"]}},
+            "properties": {"format": {"type": "string", "enum": ["ggk", "ggb", "json", "ggc"]}},
             "required": ["format"],
             "additionalProperties": False,
         },
     },
     {
         "name": "ggb_load",
-        "description": "导入 .ggk/.ggb 文本；先解析到临时构造，失败不改变当前会话。",
+        "description": "导入 .ggk/.ggb/.ggc 文本；先解析到临时构造，失败不改变当前会话。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "data": {"type": "string", "maxLength": 5000000, "description": "文件全文（≤5 MB）"},
-                "format": {"type": "string", "enum": ["ggk", "ggb", "json"], "description": "省略时自动识别"},
+                "format": {"type": "string", "enum": ["ggk", "ggb", "json", "ggc"], "description": "省略时自动识别"},
             },
             "required": ["data"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_replay",
+        "description": "用 .ggc Figure-as-Code 文本重建当前构造（事务式；失败不改当前会话）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "data": {"type": "string", "maxLength": 5000000, "description": ".ggc 全文（≤5 MB）"},
+            },
+            "required": ["data"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_diff",
+        "description": "比较当前 Figure 与另一个 .ggc：added/removed/changed/order/view。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "other": {"type": "string", "maxLength": 5000000, "description": "另一个 .ggc 全文"},
+            },
+            "required": ["other"],
             "additionalProperties": False,
         },
     },

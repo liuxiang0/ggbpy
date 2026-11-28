@@ -43,6 +43,8 @@ RESOURCES = [
      "description": "推荐流程、语法硬规则、常用模板、渲染/坐标轴约定"},
     {"uri": "ggbpy://render/current.svg", "name": "当前 2D 渲染", "mimeType": "image/svg+xml",
      "description": "当前构造的 SVG 预览（与会话默认视口一致）"},
+    {"uri": "ggbpy://figure/current.ggc", "name": "当前 Figure-as-Code", "mimeType": "application/json",
+     "description": "可重放/可 diff 的 .ggc 构造文本"},
 ]
 
 
@@ -81,6 +83,15 @@ def _read_resource(session: AgentSession, uri: str) -> Dict[str, Any]:
                 "uri": uri,
                 "mimeType": "image/svg+xml",
                 "text": rendered["svg"],
+            }]
+        }
+    elif uri == "ggbpy://figure/current.ggc":
+        exported = session.export("ggc")
+        return {
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": exported["data"],
             }]
         }
     else:
@@ -124,7 +135,7 @@ def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
                 "resources": {"subscribe": False, "listChanged": False},
             },
             "serverInfo": {"name": SERVER_NAME, "version": __version__},
-            "instructions": "ggbpy 几何工具服务（15 工具）。先读 ggbpy://cookbook，再 ggb_commands / ggb_validate（检查 data.valid），再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render。默认 fit=true、显示完整坐标系；用户明确说不要某轴时才传 axes 排除。",
+            "instructions": "ggbpy 几何工具服务（17 工具）。先读 ggbpy://cookbook，再 ggb_commands / ggb_validate（检查 data.valid），再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render；需要可重放文本时用 ggb_export(ggc) / ggb_replay / ggb_diff。默认 fit=true、显示完整坐标系；用户明确说不要某轴时才传 axes 排除。",
         })
     if method == "ping":
         return _ok(req_id, {})

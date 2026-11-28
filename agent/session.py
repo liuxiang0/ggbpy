@@ -17,6 +17,7 @@ from kernel import commands as C
 from kernel.construction import Construction
 from kernel.elements import GeoError
 
+from . import figure as figure_module
 from . import render as render_module
 from .errors import AgentError, classify, from_message
 from .inspect import digest, inspect as inspect_impl, summary
@@ -298,6 +299,34 @@ class AgentSession:
         with self._lock:
             return trace_impl(self.cons, include_styles)
 
+    def figure(self, meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        with self._lock:
+            return figure_module.to_figure(self.cons, self.view, meta)
+
+    def replay(self, data: Any) -> Dict[str, Any]:
+        """用 .ggc Figure 事务式替换当前构造；失败不改变当前会话。"""
+        fig = figure_module.parse(data)
+        with self._lock:
+            cons, view = figure_module.replay(fig)
+            labels = list(cons.order)
+            self.cons = cons
+            self.view = view
+            self._checkpoints.clear()
+            self._checkpoint_seq = 0
+            return {
+                "format": "ggc",
+                "count": len(labels),
+                "created": labels,
+                "view": list(view),
+                "state": self.status(),
+            }
+
+    def diff(self, other: Any) -> Dict[str, Any]:
+        """当前 Figure 与另一个 .ggc 的结构差异。"""
+        current = self.figure()
+        # 方向：other -> current，便于把“当前新增/改动”报成 added/changed。
+        return figure_module.diff(figure_module.parse(other), current)
+
     def move(self, label: str, x: float, y: float, z: Optional[float] = None) -> Dict[str, Any]:
         if not isinstance(label, str) or not label:
             raise AgentError("E_BAD_ARGS", "label 不能为空")
@@ -467,14 +496,18 @@ class AgentSession:
 
     def export(self, fmt: str = "ggk") -> Dict[str, Any]:
         if not isinstance(fmt, str):
-            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json")
+            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json/ggc")
         fmt = fmt.lower()
-        if fmt not in ("ggk", "ggb", "json"):
-            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json")
+        if fmt not in ("ggk", "ggb", "json", "ggc"):
+            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/ggb/json/ggc")
         with self._lock:
             warnings: List[str] = []
             try:
-                if fmt == "ggk":
+                if fmt == "ggc":
+                    data = figure_module.dumps(
+                        figure_module.to_figure(self.cons, self.view))
+                    mime = "application/json"
+                elif fmt == "ggk":
                     data = self.cons.save_ggk(self.view)
                     mime = "application/json"
                 elif fmt == "json":
@@ -514,21 +547,40 @@ class AgentSession:
         raw = data.strip()
         if fmt is None:
             if raw.startswith("{"):
-                fmt = "ggk"
+                try:
+                    head = json.loads(raw)
+                except json.JSONDecodeError:
+                    head = None
+                fmt = "ggc" if isinstance(head, dict) and head.get("format") in (
+                    "ggc", "ggbpy.figure") else "ggk"
             elif raw.startswith("<"):
                 fmt = "ggb"
             else:
                 raise AgentError(
                     "E_PARSE",
-                    "无法识别格式（需 JSON .ggk 或 XML .ggb）",
+                    "无法识别格式（需 JSON .ggk/.ggc 或 XML .ggb）",
                     hint="JSON 以 { 开头，.ggb 以 < 开头",
                 )
-        elif not isinstance(fmt, str) or fmt.lower() not in ("ggk", "json", "ggb"):
-            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/json/ggb")
+        elif not isinstance(fmt, str) or fmt.lower() not in ("ggk", "json", "ggb", "ggc"):
+            raise AgentError("E_BAD_ARGS", "format 必须是 ggk/json/ggb/ggc")
         else:
             fmt = fmt.lower()
 
         fmt_out = fmt
+        if fmt == "ggc":
+            with self._lock:
+                fig = figure_module.parse(raw)
+                tmp, view = figure_module.replay(fig)
+                self.cons = tmp
+                self.view = view
+                self._checkpoints.clear()
+                self._checkpoint_seq = 0
+                return {
+                    "format": "ggc",
+                    "count": len(self.cons.order),
+                    "view": list(self.view),
+                    "state": self.status(),
+                }
         if fmt in ("ggk", "json"):
             fmt = "json"
 

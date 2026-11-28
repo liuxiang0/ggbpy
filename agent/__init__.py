@@ -4,4 +4,4 @@
 本包不依赖 FastAPI/8090：直接复用 kernel.Construction，进程内执行。
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -33,6 +33,11 @@ COOKBOOK = """# ggbpy 构造手册（Agent 用）
 - 用户说“不要坐标系”时，传 `axes=[]`。
 - 默认 `fit=true`，视口自动包住有效图形；用户给出明确 view 时以 view 为准。
 
+## Figure-as-Code
+- 需要可审阅/可重放的构造文本时，用 `ggb_export {format:"ggc"}`；它不替代 `.ggk`（图片/网格/宏仍用 `.ggk`）。
+- `ggb_replay {data}` 事务式重建；`ggb_diff {other}` 的方向是 other → current，新增对象报 added。
+- `.ggc` 保留 label/defn/deps/style/view；自由数值当前值仍以 `.ggk` 为准。
+
 ## 错误码速查
 - E_GEOMETRY：几何条件不成立/点做算术；看 hint。
 - E_NOT_FOUND：对象没建出来；先看上一行。
