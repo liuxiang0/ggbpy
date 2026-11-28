@@ -8,7 +8,7 @@
 
 ## 0. 摘要
 
-ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2084 条断言（1927 平台 + 157 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
+ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2087 条断言（1927 平台 + 160 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
 
 本设计选择：
 
@@ -22,11 +22,11 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 
 ### 0.1 实现状态（2026-11-26）
 
-- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**15 个工具**、stdio + Streamable HTTP MCP、**13 个错误码**、**88 条单测**（`devtools/test_agent.py`）+ **15 条契约断言**（`devtools/test_agent_contract.py`）+ **20 条黄金任务**（`agent/eval`）+ **5 个 share 示例 32 条断言**（`devtools/test_share_ggk.py`）。
+- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**15 个工具**、stdio + Streamable HTTP MCP、**13 个错误码**、**91 条单测**（`devtools/test_agent.py`）+ **15 条契约断言**（`devtools/test_agent_contract.py`）+ **20 条黄金任务**（`agent/eval`）+ **5 个 share 示例 32 条断言**（`devtools/test_share_ggk.py`）。
 - 已补内核 `Construction.discard_last_history()`；`ggb_move` 进撤销历史。
 - M1 已完成：`ggb_checkpoint` / `ggb_render` / `ggb_export` / `ggb_load`，SVG 2D/3D 可视。
 - M2 HTTP 已完成（2026-11-26）：`POST /mcp`、`Mcp-Session-Id`、SSE、CORS、Bearer token、`/healthz`。
-- 尚未实现（M2/M3）：PNG 实测、50 条扩展评测、`verify/prove`、Jupyter SDK。
+- 尚未实现（M2/M3）：50 条扩展评测、`verify/prove`、Jupyter SDK。
 
 ---
 
@@ -42,7 +42,7 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 | 撤销 | 快照式；`UNDO_LIMIT=200`；`snapshot()/restore()` | Agent 可回滚错误构造 |
 | 序列化 | `.ggk`（JSON）、`.ggb`（XML）、`.ggs`（脚本） | 可持久化、可交换、可回归 |
 | 渲染 | `kernel/svg_io.py:17 export_svg`、`:536 export_svg3d` | 2D/3D 视觉反馈 |
-| 质量 | 11 步检测、2084 断言（含 Agent 157） | 适配层可复用同一套回归门禁 |
+| 质量 | 11 步检测、2087 断言（含 Agent 160） | 适配层可复用同一套回归门禁 |
 
 ### 1.2 为什么是 MCP，而不是“让 Agent 点 GUI”
 
@@ -227,7 +227,7 @@ process
 - 2D：`svg_io.export_svg(cons, view, width, height, axes, grid)`。
 - 3D：`svg_io.export_svg3d(cons, width, height, yaw, pitch, axes=…)`。
 - `format=svg` → MCP `text` content；`format=png` → MCP `image` content（base64）。
-- PNG 依赖可选 `cairosvg`（或 Playwright）；未安装时返回明确 `E_UNSUPPORTED` + hint，不静默降级。
+- PNG 依赖可选 `cairosvg`，否则回退 ImageMagick `convert`/`magick`；都不可用时返回明确 `E_UNSUPPORTED` + hint，不静默降级。
 - `axes` 默认 `x/y`（2D）或 `x/y/z`（3D）；只隐藏显式排除的轴；空数组关闭坐标系。
 - `fit=true`（默认）时 2D 按有限对象包围盒自动取景并把原点纳入视野；3D 内部自动取景并把轴端点纳入包围盒；显式 `view` 优先。
 - 2D 默认绘制网格、刻度、轴标签与箭头；3D 默认绘制 x/y/z 轴、箭头与标签。
@@ -246,7 +246,7 @@ process
 **M1 实现约定（2026-11-26）**
 
 - `ggb_checkpoint`：id 限 `[A-Za-z0-9_.-]{1,64}`，最多 20 个；`restore` 先 `push_history()`，因此可 `undo` 回到恢复前。
-- `ggb_render`：默认 `fit=true` + 完整坐标系；`mode` 省略时传 yaw/pitch 即 3D；`axes` 只保留显式列出的轴（2D 过滤 z）；PNG 缺 `cairosvg` 返回 `E_UNSUPPORTED`（M2 再补）。
+- `ggb_render`：默认 `fit=true` + 完整坐标系；`mode` 省略时传 yaw/pitch 即 3D；`axes` 只保留显式列出的轴（2D 过滤 z）；PNG 依次尝试 cairosvg → ImageMagick convert/magick；都缺失才返回 `E_UNSUPPORTED`。
 - `ggb_export`：`ggk` 带视口、`json` 纯内核格式、`ggb` XML；只返回文本（≤5 MB），不写路径。
 - MCP `resources/read ggbpy://render/current.svg` 返回当前 2D SVG 文本。
 
@@ -482,7 +482,7 @@ python -m agent.mcp_server --transport streamable-http --host 127.0.0.1 --port 8
 
 - **核心零新增依赖**：stdio + JSON-RPC 可以用标准库实现。
 - **推荐**：官方 `mcp` Python SDK（放 `requirements-agent.txt`，不污染主 `requirements.txt`）；业务 handler 不依赖 SDK 具体类，便于替换。
-- **PNG 可选**：`cairosvg` 或 Playwright；缺失时明确报错。
+- **PNG 可选**：`cairosvg` 优先，否则 ImageMagick `convert`/`magick`；都缺失时明确报错。
 - `requirements-agent.txt` 建议：`mcp>=1.0`、`cairosvg>=2.7`（均 optional extra）。
 
 ### 3.12 客户端配置
@@ -570,7 +570,7 @@ python3 -m agent.mcp_server --transport streamable-http \
 
 - 客户端可完成：`initialize → tools/list(15) → batch(10 条) → inspect → render SVG → undo/redo → checkpoint/restore → 原子回滚`。
 - 20 条黄金任务已全部通过（20/20）；5 个 share 示例 32 条断言通过；`run_scope agent` 同时覆盖 83 条单测。
-- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2084 断言全绿。
+- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2087 断言全绿。
 - 所有错误带 `code + hint`；无裸异常栈返回给模型。
 
 ### 3.16 MCP 分阶段交付
@@ -579,7 +579,7 @@ python3 -m agent.mcp_server --transport streamable-http \
 |---|---|---|
 | **M0**（1–2 天，已完成 2026-11-25） | `agent/` 骨架、Session、`apply/batch/validate/inspect/undo/redo/clear`、stdio | 本地客户端可构造 10 条命令 |
 | **M1**（已完成 2026-11-26） | `render/export/load/checkpoint`；15 工具全通 | SVG 2D/3D 可视；64 条 Agent 单测 |
-| **M2**（HTTP + 评测已完成 2026-11-26） | Streamable HTTP + token、20 条黄金任务、5 个 share 示例回归已落地；PNG、日志/指标待做 | 远程客户端可用；20/20 + 5/5 报告 |
+| **M2**（HTTP + 评测 + PNG 已完成 2026-11-27） | Streamable HTTP + token、20 条黄金任务、5 个 share 示例回归、PNG（cairosvg/ImageMagick）已落地；日志/指标待做 | 远程客户端可用；20/20 + 5/5 报告 |
 | **M3** | `verify/prove`、3D 增强、Jupyter SDK | 方向 4/5 起步 |
 
 ---
@@ -640,7 +640,7 @@ Phase C（应用）
 
 1. MCP server 放主仓库 `agent/`，还是独立包？——建议主仓库，便于共用检测；依赖走 optional extra。
 2. 一个 server 一会话，还是 HTTP 多会话？——v0 一进程一会话；v1 再共享。
-3. PNG 用 `cairosvg` 还是 Playwright？——优先 `cairosvg`（轻），3D/复杂字体再考虑浏览器。
+3. PNG 用 `cairosvg` 还是 Playwright？——优先 `cairosvg`，系统有 ImageMagick 时回退 `convert`/`magick`；不引入浏览器依赖。
 4. 是否为 190 条命令全量生成 schema？——先 Top40，剩余宽松 schema + `ggb_apply`。
 5. 是否把 `server/` 的会话管理复用到 HTTP 模式？——是，但 MCP 会话要独立锁。
 6. 评测任务放仓库还是独立数据集？——先仓库 `agent/eval/`，后续可发布。
@@ -726,7 +726,7 @@ step_budget: 12
 - [x] `agent/mcp_server.py`：stdio JSON-RPC，`initialize/tools/list/tools/call/resources`。
 - [x] `agent/errors.py`：13 个错误码 + 分类器 + 可执行 hint。
 - [x] 内核补 `discard_last_history()`（含单测）。
-- [x] 20 条黄金任务（20/20）+ 5 个 share 示例（32 断言）+ 88 条单测 + 15 条契约断言 + 22 条评测断言。
-- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2084 断言全绿（2026-11-27）。
+- [x] 20 条黄金任务（20/20）+ 5 个 share 示例（32 断言）+ 91 条单测 + 15 条契约断言 + 22 条评测断言。
+- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2087 断言全绿（2026-11-27）。
 
-> P0 + M1 + M2（HTTP + 黄金任务 + share 回归）已落地（2026-11-26）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；M2 余下 PNG 与指标。
+> P0 + M1 + M2（HTTP + 黄金任务 + share 回归 + PNG）已落地（2026-11-27）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；M2 余下指标与扩展评测。

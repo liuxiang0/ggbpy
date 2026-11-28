@@ -7,9 +7,12 @@ checkpoint/render/export/load、内核 discard_last_history、stdio MCP。
 """
 from __future__ import annotations
 
+import base64
 import http.client
+import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -187,6 +190,26 @@ r7 = s3.render(mode="3d", axes=["x", "z"])
 check("3D 隐藏 y 轴保留 x/z", r7["axes"] == ["x", "z"]
       and 'data-axes="x,z"' in r7["svg"] and ">y</text>" not in r7["svg"], str(r7["axes"]))
 
+PNG_BACKEND = bool(importlib.util.find_spec("cairosvg")
+                   or shutil.which("convert") or shutil.which("magick"))
+if PNG_BACKEND:
+    png2 = s.render(fmt="png", width=320, height=200)
+    raw2 = base64.b64decode(png2["base64"])
+    check("2D PNG 有效（PNG 魔数/尺寸）",
+          png2["format"] == "png" and png2["width"] == 320 and png2["height"] == 200
+          and raw2.startswith(b"\x89PNG\r\n\x1a\n") and len(raw2) > 1000,
+          "bytes=%d" % len(raw2))
+    png3 = s3.render(fmt="png", width=320, height=200, mode="3d")
+    raw3 = base64.b64decode(png3["base64"])
+    check("3D PNG 有效（PNG 魔数）",
+          png3["format"] == "png" and raw3.startswith(b"\x89PNG\r\n\x1a\n")
+          and len(raw3) > 1000, "bytes=%d" % len(raw3))
+else:
+    ok, detail = raises_code(lambda: s.render(fmt="png"), "E_UNSUPPORTED")
+    check("无 PNG 后端时明确 E_UNSUPPORTED", ok, detail)
+    ok, detail = raises_code(lambda: s3.render(fmt="png"), "E_UNSUPPORTED")
+    check("无 PNG 后端时 3D 也 E_UNSUPPORTED", ok, detail)
+
 print("\n=== L. export / load ===")
 s = AgentSession()
 s.batch(["A=(1,1)", "B=(4,2)", "s=Segment[A,B]"])
@@ -265,6 +288,19 @@ try:
     env_render = called_render.get("result", {}).get("structuredContent", {})
     check("MCP render SVG", env_render.get("ok") is True
           and "<svg" in env_render.get("data", {}).get("svg", ""), str(env_render)[:120])
+    png_call = _mcp_call(proc, {"jsonrpc": "2.0", "id": 51, "method": "tools/call",
+                                "params": {"name": "ggb_render",
+                                           "arguments": {"format": "png",
+                                                         "width": 160, "height": 100}}})
+    png_result = png_call.get("result", {})
+    png_content = png_result.get("content", [])
+    if PNG_BACKEND:
+        check("MCP PNG 走 image content",
+              any(item.get("type") == "image" and item.get("mimeType") == "image/png"
+                  for item in png_content), str(png_result)[:120])
+    else:
+        check("无 PNG 后端时 MCP 返回 isError", png_result.get("isError") is True,
+              str(png_result)[:120])
     res = _mcp_call(proc, {"jsonrpc": "2.0", "id": 6, "method": "resources/list", "params": {}})
     uris = [x["uri"] for x in res.get("result", {}).get("resources", [])]
     check("MCP resources/list 含 state/render",

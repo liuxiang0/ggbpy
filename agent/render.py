@@ -1,7 +1,8 @@
-"""2D/3D 渲染适配：SVG 走内核导出器，PNG 依赖可选 cairosvg。
+"""2D/3D 渲染适配：SVG 走内核导出器，PNG 用 cairosvg 或 ImageMagick。
 
 MCP 工具只返回内容，不写文件路径；2D 默认使用会话视口，3D 用正交投影
-（yaw/pitch）。PNG 缺失依赖时明确返回 ``E_UNSUPPORTED``，不静默降级。
+（yaw/pitch）。PNG 依次尝试 cairosvg → ImageMagick convert/magick；都不可用时
+明确返回 ``E_UNSUPPORTED``，不静默降级。
 """
 
 from __future__ import annotations
@@ -9,6 +10,8 @@ from __future__ import annotations
 import base64
 import importlib.util
 import math
+import shutil
+import subprocess
 from typing import Any, Dict, List, Optional, Tuple
 
 from kernel.construction import Construction
@@ -133,21 +136,65 @@ def _size(value: Any, name: str) -> int:
     return value
 
 
-def _to_png(svg: str, width: int, height: int) -> bytes:
-    if importlib.util.find_spec("cairosvg") is None:
-        raise AgentError(
-            "E_UNSUPPORTED",
-            "PNG 渲染需要可选依赖 cairosvg",
-            hint="安装 `pip install cairosvg`，或改用 format=\"svg\"",
-        )
-    import cairosvg
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+PNG_TIMEOUT = 30
 
+
+def _png_with_convert(svg: str, width: int, height: int) -> Optional[bytes]:
+    """用 ImageMagick 的 convert/magick 从 stdin 转 PNG；不可用返回 None。"""
+    exe = shutil.which("convert") or shutil.which("magick")
+    if exe is None:
+        return None
     try:
-        return cairosvg.svg2png(
-            bytestring=svg.encode("utf-8"), output_width=width, output_height=height
+        proc = subprocess.run(
+            [exe, "svg:-", "png:-"],
+            input=svg.encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=PNG_TIMEOUT,
         )
-    except Exception as exc:  # cairosvg 内部错误不应伪装成参数错误
-        raise AgentError("E_INTERNAL", "PNG 渲染失败: " + str(exc)) from exc
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AgentError("E_INTERNAL", "ImageMagick PNG 渲染失败: " + str(exc)) from exc
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip().splitlines()
+        message = detail[-1] if detail else "unknown error"
+        raise AgentError(
+            "E_INTERNAL",
+            "ImageMagick PNG 渲染失败: " + message,
+            hint="检查 ImageMagick 的 SVG delegate/安全策略，或安装 cairosvg",
+        )
+    if not proc.stdout.startswith(PNG_MAGIC):
+        raise AgentError("E_INTERNAL", "ImageMagick 未返回有效 PNG")
+    return proc.stdout
+
+
+def _to_png(svg: str, width: int, height: int) -> bytes:
+    failures: List[str] = []
+    if importlib.util.find_spec("cairosvg") is not None:
+        try:
+            import cairosvg
+
+            return cairosvg.svg2png(
+                bytestring=svg.encode("utf-8"), output_width=width, output_height=height
+            )
+        except Exception as exc:  # 继续尝试 ImageMagick，避免单后端故障
+            failures.append("cairosvg: " + str(exc))
+
+    converted = _png_with_convert(svg, width, height)
+    if converted is not None:
+        return converted
+
+    if failures:
+        raise AgentError(
+            "E_INTERNAL",
+            "PNG 渲染失败: " + "; ".join(failures),
+            hint="安装 cairosvg 或 ImageMagick，或改用 format=\"svg\"",
+        )
+    raise AgentError(
+        "E_UNSUPPORTED",
+        "PNG 渲染需要 cairosvg 或 ImageMagick（convert/magick）",
+        hint="安装 `pip install cairosvg` 或系统 ImageMagick，或改用 format=\"svg\"",
+    )
 
 
 def render(
