@@ -30,7 +30,7 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 def main() -> int:
     results = run_all()
-    check("黄金任务共 20 条", len(results) == 20, str(len(results)))
+    check("黄金任务共 50 条", len(results) == 50, str(len(results)))
     for result in results:
         bad = [c for c in result.checks if not c.ok]
         detail = result.error or "; ".join("%s: %s" % (c.label, c.detail) for c in bad)
