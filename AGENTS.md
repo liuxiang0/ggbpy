@@ -11,8 +11,8 @@
 ## 项目速查
 
 - 平台：Python 动态几何（DAG 内核 + FastAPI + 零构建 Canvas 2D/3D）
-- 起服务：`./run.sh` → **http://127.0.0.1:8090**（规范端口；改 `kernel/` 后必须重启）
-- 起MCP服务器：`python3 -m agent.mcp_server --transport streamable-http --port 8091`, 给llama UI 添加MCP Server URL：http://127.0.0.1:8091/mcp
+- 起服务：`./run.sh` → **<http://127.0.0.1:8090>**（规范端口；改 `kernel/` 后必须重启）
+- 起MCP服务器：`python3 -m agent.mcp_server --transport streamable-http --port 8091`, 给llama UI 添加MCP Server URL：<http://127.0.0.1:8091/mcp>
 - 全量检测：`bash devtools/run_all_detection.sh`（11 步；**必须出现「全部检测通过」才提交**）
 - 仓库：Gitee `kumath/ggbpy`（branch `main`）；**本地提交，用户手动推送**
 - 记忆：`memory/YYYY-MM-DD.md`（每日原始日志）· 想记住的**必须写文件**
