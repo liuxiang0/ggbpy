@@ -73,6 +73,9 @@ class GGBSession:
     def checkpoint(self, action: str, checkpoint_id: Optional[str] = None) -> Dict[str, Any]:
         return self.agent.checkpoint(action, checkpoint_id)
 
+    def verify(self, checks, tol=1e-7):
+        return self.agent.verify(checks, tol)
+
     def commands(self, query: Optional[str] = None, limit: int = 500) -> List[Dict[str, Any]]:
         return list(self.agent.commands(query, limit)["commands"])
 

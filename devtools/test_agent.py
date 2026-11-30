@@ -249,7 +249,7 @@ def _mcp_call(proc, obj):
     return json.loads(line)
 
 
-print("\n=== M. stdio MCP：17 工具 / initialize / tools/call / resources ===")
+print("\n=== M. stdio MCP：18 工具 / initialize / tools/call / resources ===")
 proc = subprocess.Popen(
     [sys.executable, "-B", "-m", "agent.mcp_server", "--transport", "stdio"],
     cwd=str(ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -266,7 +266,7 @@ try:
     proc.stdin.flush()
     listed = _mcp_call(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = [t["name"] for t in listed.get("result", {}).get("tools", [])]
-    check("MCP tools/list 共 17 个工具", len(names) == 17, str(len(names)))
+    check("MCP tools/list 共 18 个工具", len(names) == 18, str(len(names)))
     check("MCP tools/list 含 4 个 M1 工具", all(n in names for n in (
         "ggb_checkpoint", "ggb_render", "ggb_export", "ggb_load")), str(names))
     called = _mcp_call(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
@@ -391,7 +391,7 @@ try:
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"Mcp-Session-Id": sid},
     )
-    check("HTTP tools/list 17 工具", len(data.get("result", {}).get("tools", [])) == 17, raw[:80])
+    check("HTTP tools/list 18 工具", len(data.get("result", {}).get("tools", [])) == 18, raw[:80])
     status, hd, data, raw = _http(
         http_port, "POST", "/mcp",
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call",

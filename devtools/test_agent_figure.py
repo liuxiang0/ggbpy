@@ -123,7 +123,7 @@ def main() -> int:
     check("工具 ggb_diff 相等", env_diff.get("ok") is True
           and env_diff.get("data", {}).get("equal") is True)
     check("工具清单含 replay/diff", "ggb_replay" in TOOL_NAMES and "ggb_diff" in TOOL_NAMES
-          and len(TOOL_DEFS) == 17, str(len(TOOL_DEFS)))
+          and len(TOOL_DEFS) == 18, str(len(TOOL_DEFS)))
 
     print("\n=== 结果: %d 通过 / %d 失败 ===" % (PASS, FAIL))
     if FAILED:

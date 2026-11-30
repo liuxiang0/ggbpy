@@ -468,6 +468,13 @@ class AgentSession:
     # ------------------------------------------------------------------
     # 渲染 / 导出 / 导入
     # ------------------------------------------------------------------
+    def verify(self, checks: Any, tol: float = 1e-7) -> Dict[str, Any]:
+        """几何不变量判卷：返回 all_passed / passed / failed / results。"""
+        from .verify import verify_checks
+
+        with self._lock:
+            return verify_checks(self.cons, checks, tol)
+
     def render(
         self,
         fmt: str = "svg",

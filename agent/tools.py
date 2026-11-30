@@ -187,6 +187,15 @@ def _tool_clear(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     return session.clear(_opt_bool(args, "confirm"))
 
 
+def _tool_verify(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["checks", "tol"])
+    checks = args.get("checks")
+    if not isinstance(checks, list):
+        raise AgentError("E_BAD_ARGS", "checks 必须是数组")
+    tol = _opt_number(args, "tol")
+    return session.verify(checks, 1e-7 if tol is None else tol)
+
+
 def _tool_commands(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     _reject_unknown(args, ["query", "limit"])
     query = args.get("query")
@@ -211,6 +220,7 @@ HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = 
     "ggb_load": _tool_load,
     "ggb_replay": _tool_replay,
     "ggb_diff": _tool_diff,
+    "ggb_verify": _tool_verify,
     "ggb_clear": _tool_clear,
     "ggb_commands": _tool_commands,
 }

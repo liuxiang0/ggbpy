@@ -8,7 +8,7 @@
 
 ## 0. 摘要
 
-ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2167 条断言（1927 平台 + 240 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
+ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、237 个别名、DAG 增量重算、快照撤销、2180 条断言（1927 平台 + 253 Agent）。它缺的不是几何能力，而是一层 **Agent Adapter**。
 
 本设计选择：
 
@@ -22,7 +22,7 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 
 ### 0.1 实现状态（2026-11-26）
 
-- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**17 个工具**、stdio + Streamable HTTP MCP、**13 个错误码**、**91 条单测**（`devtools/test_agent.py`）+ **15 条契约断言**（`devtools/test_agent_contract.py`）+ **50 条黄金任务**（`agent/eval`）+ **5 个 share 示例 32 条断言**（`devtools/test_share_ggk.py`）+ **Figure-as-Code 29 条断言**（`devtools/test_agent_figure.py`）+ **SDK 21 条断言**（`devtools/test_agent_sdk.py`）。
+- 已落地 `agent/` 包：`AgentSession`、语义 `inspect`、`trace`、**18 个工具**、stdio + Streamable HTTP MCP、**13 个错误码**、**91 条单测**（`devtools/test_agent.py`）+ **15 条契约断言**（`devtools/test_agent_contract.py`）+ **50 条黄金任务**（`agent/eval`）+ **5 个 share 示例 32 条断言**（`devtools/test_share_ggk.py`）+ **Figure-as-Code 29 条断言**（`devtools/test_agent_figure.py`）+ **SDK 21 条断言**（`devtools/test_agent_sdk.py`）+ **不变量判卷 13 条断言**（`devtools/test_agent_verify.py`）。
 - 已补内核 `Construction.discard_last_history()`；`ggb_move` 进撤销历史。
 - M1 已完成：`ggb_checkpoint` / `ggb_render` / `ggb_export` / `ggb_load`，SVG 2D/3D 可视。
 - M2 HTTP 已完成（2026-11-26）：`POST /mcp`、`Mcp-Session-Id`、SSE、CORS、Bearer token、`/healthz`。
@@ -42,7 +42,7 @@ ggbpy 已经是一个 **API-first 的确定性几何内核**：190 条命令、2
 | 撤销 | 快照式；`UNDO_LIMIT=200`；`snapshot()/restore()` | Agent 可回滚错误构造 |
 | 序列化 | `.ggk`（JSON）、`.ggb`（XML）、`.ggs`（脚本） | 可持久化、可交换、可回归 |
 | 渲染 | `kernel/svg_io.py:17 export_svg`、`:536 export_svg3d` | 2D/3D 视觉反馈 |
-| 质量 | 11 步检测、2167 断言（含 Agent 240） | 适配层可复用同一套回归门禁 |
+| 质量 | 11 步检测、2180 断言（含 Agent 253） | 适配层可复用同一套回归门禁 |
 
 ### 1.2 为什么是 MCP，而不是“让 Agent 点 GUI”
 
@@ -169,7 +169,7 @@ process
 - **不共享** `Construction` 给不同客户端；跨会话只读资源（命令目录、schema）可共享。
 - 会话结束：清理 checkpoints；不持久化（除非客户端显式 `ggb_export`）。
 
-### 3.3 工具清单（v0：17 个，已全部实现）
+### 3.3 工具清单（v0：18 个，已全部实现）
 
 | # | 工具 | 作用 | 关键参数 | 返回 |
 |---|---|---|---|---|
@@ -190,9 +190,10 @@ process
 | 15 | `ggb_trace` | 构造协议 | `include_styles?=false` | `steps[], digest` |
 | 16 | `ggb_replay` | `.ggc` 事务式重建 | `data` | `count, created, view, state` |
 | 17 | `ggb_diff` | 当前 Figure 与另一个 `.ggc` 比较 | `other` | `added/removed/changed/order/view` |
+| 18 | `ggb_verify` | 几何不变量判卷 | `checks[], tol?` | `all_passed, passed, failed, results[]` |
 
-> **17 个工具均已实现**（M0 的 #1–8、#13–15；M1 的 #9–#12；M3 的 #16–#17，2026-11-28）。
-> v1 增加：`ggb_verify`（不变量）、`ggb_prove`（关系证明）、`ggb_locus`、`ggb_animate`。
+> **18 个工具均已实现**（M0 的 #1–8、#13–15；M1 的 #9–#12；M3 的 #16–#17；方向 4 的 #18，2026-11-30）。
+> v1 增加：`ggb_prove`（关系证明）、`ggb_locus`、`ggb_animate`。
 > `ggb_apply` 保留为“逃生口”：190 条命令中未单独建模的，都由它执行。
 
 #### 3.3.1 关键工具语义
@@ -482,7 +483,7 @@ agent/
   mcp_server.py      # stdio 传输 / JSON-RPC 分发 / SDK 适配
   stdio_loop.py      # 零依赖 fallback：逐行 JSON-RPC（可选）
   session.py         # AgentSession：Construction + lock + checkpoints + digest
-  tools.py           # 17 个工具 handler + 描述
+  tools.py           # 18 个工具 handler + 描述
   schema.py          # tool schema / command catalog / Top40 手工 schema
   errors.py          # AgentError / 错误分类器 / code 映射
   inspect.py         # 语义状态
@@ -597,8 +598,15 @@ s.to_ggc()        # Figure-as-Code
 | 协议 | initialize / tools/list / tools/call / resources/read / 非法 JSON / 未知工具 | MCP 客户端或 stdio 脚本 |
 | 集成 | 50 条黄金任务：构造→inspect→render→不变量 | `agent/eval` runner |
 | SDK | `GGBSession` / `_repr_svg_` / save / load_ggc | `devtools/test_agent_sdk.py` |
+| 不变量 | `ggb_verify`：11 种几何检查 + 容差 | `devtools/test_agent_verify.py` |
 | 回归 | 现有 1927 断言不倒退 | `run_all_detection.sh` |
 | 安全 | 不可信模式禁用命令、超限、路径拒绝 | 单测 |
+
+**不变量判卷（方向 4，2026-11-30）**
+
+- `agent/verify.py`：`ggb_verify` 的检查器，支持 `exists / point / value / boolean / distance / angle / midpoint / collinear / parallel / perpendicular / concyclic`；默认 `tol=1e-7`。
+- 缺对象或检查不成立时返回 `ok=false` 的**检查项结果**，工具本身仍成功；非法 kind/tol 才报 `E_BAD_ARGS`。
+- `devtools/test_agent_verify.py`：**13 条断言**，覆盖 11 种检查、错误期望、缺对象、容差、工具与 SDK。
 
 **黄金任务集（50 条，M2）**
 
@@ -613,9 +621,9 @@ s.to_ggc()        # Figure-as-Code
 
 **v0 验收**
 
-- 客户端可完成：`initialize → tools/list(17) → batch(10 条) → inspect → render SVG → undo/redo → checkpoint/restore → 原子回滚`。
-- 50 条黄金任务已全部通过（50/50）；5 个 share 示例 32 条断言通过；`run_scope agent` 同时覆盖 91 条单测；`GGBSession` 21 条 SDK 断言通过。
-- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2167 断言全绿。
+- 客户端可完成：`initialize → tools/list(18) → batch(10 条) → inspect → render SVG → undo/redo → checkpoint/restore → 原子回滚`。
+- 50 条黄金任务已全部通过（50/50）；5 个 share 示例 32 条断言通过；`run_scope agent` 同时覆盖 91 条单测；`GGBSession` 21 条 SDK 断言通过；不变量判卷 13 条断言通过。
+- 新代码不改变内核既有行为；`run_all_detection.sh` 11/11、2180 断言全绿。
 - 所有错误带 `code + hint`；无裸异常栈返回给模型。
 
 ### 3.16 MCP 分阶段交付
@@ -633,10 +641,10 @@ s.to_ggc()        # Figure-as-Code
 
 | # | 方向 | 首个可交付 | 依赖 | 验收信号 |
 |---|---|---|---|---|
-| 1 | **MCP 几何工具服务** | `agent/` M1+M2+M3，17 工具 stdio / HTTP | 无 | 外部 Agent 能构造+渲染+回滚 |
+| 1 | **MCP 几何工具服务** | `agent/` M1+M2+M3+方向4，18 工具 stdio / HTTP | 无 | 外部 Agent 能构造+渲染+回滚 |
 | 2 | **Construction Protocol / Figure-as-Code** | `ggb_trace` + `.ggc` + `ggb_replay` + `ggb_diff`（已落地） | inspect/trace | 同 trace 重放得到同 digest；可 diff |
 | 3 | **Python/Jupyter SDK** | `GGBSession` + `_repr_svg_` + 示例 notebook（已完成 2026-11-30） | Session | `import agent.sdk` 直接画图/验证 |
-| 4 | **不变量自动判卷** | `ggb_check` + 20 条判分任务 | inspect/trace/verifier | 能区分“构造”与“测量” |
+| 4 | **不变量自动判卷** | `ggb_verify` + 13 条判卷断言（已完成 2026-11-30） | inspect/trace/verifier | 能区分“构造”与“测量” |
 | 5 | **Proof-carrying Geometry** | `ggb_prove` + 证书 JSON | `kernel/prover.py` | 结论 + 可检查的证明步骤 |
 | 6 | **数学建模/论文配图引擎** | NL→SVG/3D 的 CLI/MCP 工作流 | render/MCP | UltraMath 任务可自动出图 |
 
@@ -767,11 +775,11 @@ step_budget: 12
 - [x] `agent/session.py`：`AgentSession` + 锁 + digest + checkpoint。
 - [x] `agent/inspect.py` / `agent/trace.py`：语义状态与构造协议。
 - [x] `agent/render.py`：SVG 2D/3D + 可选 PNG。
-- [x] `agent/tools.py`：17 工具（apply/batch/validate/inspect/move/undo/redo/checkpoint/render/export/load/replay/diff/clear/commands/trace/session）。
+- [x] `agent/tools.py`：18 工具（apply/batch/validate/inspect/move/undo/redo/checkpoint/render/export/load/replay/diff/verify/clear/commands/trace/session）。
 - [x] `agent/mcp_server.py`：stdio JSON-RPC，`initialize/tools/list/tools/call/resources`。
 - [x] `agent/errors.py`：13 个错误码 + 分类器 + 可执行 hint。
 - [x] 内核补 `discard_last_history()`（含单测）。
 - [x] 50 条黄金任务（50/50）+ 5 个 share 示例（32 断言）+ 91 条单测 + 15 条契约断言 + 52 条评测断言 + 21 条 SDK 断言。
-- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2167 断言全绿（2026-11-30）。
+- [x] 跑 `run_all_detection.sh`（代码改动）：11/11、2180 断言全绿（2026-11-30）。
 
 > P0 + M1 + M2 + M3 SDK（HTTP + 黄金任务 + share 回归 + PNG + GGBSession）已落地（2026-11-30）。MCP 工具名、错误码、Schema 在 v0 内保持稳定；后续是 verify/prove 与更大规模评测。

@@ -1,6 +1,6 @@
 """MCP tools/list 的静态 schema（v0）。
 
-覆盖 M1 的 15 个工具；schema 是给客户端的提示，真正的类型校验在
+覆盖 v0 的 18 个工具；schema 是给客户端的提示，真正的类型校验在
 agent/tools.py。
 """
 
@@ -217,6 +217,23 @@ TOOL_DEFS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {"confirm": {"type": "boolean"}},
             "required": ["confirm"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_verify",
+        "description": "按几何不变量判卷：exists/point/value/boolean/distance/angle/midpoint/collinear/parallel/perpendicular/concyclic。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array", "minItems": 1, "maxItems": 100,
+                    "description": "检查项数组；每项含 kind 及对应字段",
+                    "items": {"type": "object"},
+                },
+                "tol": {"type": "number", "minimum": 1e-12, "maximum": 1e-2, "default": 1e-7},
+            },
+            "required": ["checks"],
             "additionalProperties": False,
         },
     },
