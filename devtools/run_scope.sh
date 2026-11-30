@@ -48,7 +48,7 @@ run_scope() {
     docs)
       step "代码质量（文档/CHANGELOG 结构守卫）" "$PY" -B devtools/test_quality.py ;;
     agent)
-      step "Agent 适配层（Session/工具/MCP/契约/黄金任务/share/Figure）" bash -c '"$PY" -B devtools/test_agent.py && "$PY" -B devtools/test_agent_contract.py && "$PY" -B devtools/test_agent_eval.py && "$PY" -B devtools/test_share_ggk.py && "$PY" -B devtools/test_agent_figure.py' ;;
+      step "Agent 适配层（Session/工具/MCP/契约/黄金任务/share/Figure/SDK）" bash -c '"$PY" -B devtools/test_agent.py && "$PY" -B devtools/test_agent_contract.py && "$PY" -B devtools/test_agent_eval.py && "$PY" -B devtools/test_share_ggk.py && "$PY" -B devtools/test_agent_figure.py && "$PY" -B devtools/test_agent_sdk.py' ;;
     registry)
       step "命令注册表 + 参数签名表" "$PY" -B devtools/test_registry.py ;;
     kernel2d)
