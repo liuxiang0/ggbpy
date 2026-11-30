@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List, Optional
 from .errors import AgentError
 from .schema import TOOL_DEFS
 from .session import AgentSession
+from . import paper as paper_mod
 
 TOOL_NAMES = [t["name"] for t in TOOL_DEFS]
 
@@ -157,6 +158,20 @@ def _tool_render(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     )
 
 
+def _tool_paper(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["spec", "format", "filename"])
+    spec = args.get("spec")
+    if not isinstance(spec, dict):
+        raise AgentError("E_BAD_ARGS", "spec 必须是对象")
+    fmt = args.get("format", "svg")
+    if not isinstance(fmt, str):
+        raise AgentError("E_BAD_ARGS", "format 必须是 svg 或 png")
+    filename = args.get("filename")
+    if filename is not None and not isinstance(filename, str):
+        raise AgentError("E_BAD_ARGS", "filename 必须是字符串")
+    return paper_mod.build(spec, session=session, fmt=fmt, filename=filename)
+
+
 def _tool_export(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     _reject_unknown(args, ["format"])
     return session.export(_need_str(args, "format"))
@@ -230,6 +245,7 @@ HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = 
     "ggb_redo": _tool_redo,
     "ggb_checkpoint": _tool_checkpoint,
     "ggb_render": _tool_render,
+    "ggb_paper": _tool_paper,
     "ggb_export": _tool_export,
     "ggb_load": _tool_load,
     "ggb_replay": _tool_replay,

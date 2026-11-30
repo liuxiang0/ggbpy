@@ -94,8 +94,8 @@ def main() -> int:
     check("ggb_check_proof 拒绝篡改", bad_check["ok"] is True and bad_check["data"]["ok"] is False)
 
     names = [x["name"] for x in TOOL_DEFS]
-    check("工具总数 20 且含 prove/check_proof",
-          len(names) == 20 and "ggb_prove" in names and "ggb_check_proof" in names, str(len(names)))
+    check("工具总数 21 且含 prove/check_proof",
+          len(names) == 21 and "ggb_prove" in names and "ggb_check_proof" in names, str(len(names)))
 
     sdk = GGBSession()
     sdk.run("A=(0,0)", "B=(4,0)", "C=(2,3)", "D=Midpoint[A,B]", "E=Midpoint[A,C]",

@@ -135,7 +135,7 @@ def dispatch(session: AgentSession, request: Any) -> Optional[Dict[str, Any]]:
                 "resources": {"subscribe": False, "listChanged": False},
             },
             "serverInfo": {"name": SERVER_NAME, "version": __version__},
-            "instructions": "ggbpy 几何工具服务（20 工具）。先读 ggbpy://cookbook，再 ggb_commands / ggb_validate（检查 data.valid），再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render；需要可重放文本时用 ggb_export(ggc) / ggb_replay / ggb_diff。默认 fit=true、显示完整坐标系；用户明确说不要某轴时才传 axes 排除。",
+            "instructions": "ggbpy 几何工具服务（21 工具）。先读 ggbpy://cookbook，再 ggb_commands / ggb_validate（检查 data.valid），再 ggb_batch(atomic)，最后 ggb_inspect / ggb_trace / ggb_render；论文配图用 ggb_paper（spec → SVG/PNG + LaTeX）。需要可重放文本时用 ggb_export(ggc) / ggb_replay / ggb_diff。默认 fit=true、显示完整坐标系；用户明确说不要某轴时才传 axes 排除。",
         })
     if method == "ping":
         return _ok(req_id, {})

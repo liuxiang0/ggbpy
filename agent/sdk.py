@@ -133,6 +133,12 @@ class GGBSession:
         session.from_ggc(data)
         return session
 
+    # ---- 论文配图 ----
+    def paper(self, spec: Dict[str, Any], fmt: str = "svg",
+              filename: Optional[str] = None) -> Dict[str, Any]:
+        from . import paper as paper_mod
+        return paper_mod.build(spec, session=self.agent, fmt=fmt, filename=filename)
+
     # ---- 杂项 ----
     @property
     def count(self) -> int:

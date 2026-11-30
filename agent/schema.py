@@ -164,6 +164,38 @@ TOOL_DEFS: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "ggb_paper",
+        "description": "论文配图：按声明式 spec（commands/title/caption/axes/view/width/height）构造并输出带标题图注的 SVG/PNG，同时返回 LaTeX/Markdown 片段。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "spec": {
+                    "type": "object",
+                    "description": "commands（必填）、title、caption、filename、width、height、view、fit、axes、mode、yaw、pitch",
+                    "properties": {
+                        "commands": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                        "title": {"type": "string"},
+                        "caption": {"type": "string"},
+                        "filename": {"type": "string"},
+                        "width": {"type": "integer", "minimum": 100, "maximum": 4000},
+                        "height": {"type": "integer", "minimum": 100, "maximum": 4000},
+                        "view": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+                        "fit": {"type": "boolean"},
+                        "axes": {"type": "array", "items": {"type": "string", "enum": ["x", "y", "z"]}},
+                        "mode": {"type": "string", "enum": ["2d", "3d"]},
+                        "yaw": {"type": "number"},
+                        "pitch": {"type": "number"},
+                    },
+                    "required": ["commands"],
+                },
+                "format": {"type": "string", "enum": ["svg", "png"], "default": "svg"},
+                "filename": {"type": "string", "description": "LaTeX/Markdown 中使用的文件名（不含扩展名）"},
+            },
+            "required": ["spec"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "ggb_export",
         "description": "导出当前构造为 .ggk/.ggb/.json/.ggc 文本；只返回内容，不写文件。",
         "inputSchema": {
