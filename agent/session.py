@@ -468,6 +468,20 @@ class AgentSession:
     # ------------------------------------------------------------------
     # 渲染 / 导出 / 导入
     # ------------------------------------------------------------------
+    def prove(self, kind: str, labels: Any) -> Dict[str, Any]:
+        from .proof import build_certificate
+
+        if not isinstance(labels, (list, tuple)):
+            raise AgentError("E_BAD_ARGS", "labels 必须是数组")
+        with self._lock:
+            return build_certificate(self.cons, kind, list(labels))
+
+    def verify_proof(self, certificate: Any) -> Dict[str, Any]:
+        from .proof import verify_certificate
+
+        with self._lock:
+            return verify_certificate(self.cons, certificate)
+
     def verify(self, checks: Any, tol: float = 1e-7) -> Dict[str, Any]:
         """几何不变量判卷：返回 all_passed / passed / failed / results。"""
         from .verify import verify_checks

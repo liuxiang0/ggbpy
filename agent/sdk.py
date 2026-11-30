@@ -76,6 +76,12 @@ class GGBSession:
     def verify(self, checks, tol=1e-7):
         return self.agent.verify(checks, tol)
 
+    def prove(self, kind, labels):
+        return self.agent.prove(kind, labels)
+
+    def verify_proof(self, certificate):
+        return self.agent.verify_proof(certificate)
+
     def commands(self, query: Optional[str] = None, limit: int = 500) -> List[Dict[str, Any]]:
         return list(self.agent.commands(query, limit)["commands"])
 

@@ -187,6 +187,20 @@ def _tool_clear(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     return session.clear(_opt_bool(args, "confirm"))
 
 
+def _tool_prove(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["kind", "labels"])
+    kind = _need_str(args, "kind")
+    labels = args.get("labels")
+    if not isinstance(labels, list):
+        raise AgentError("E_BAD_ARGS", "labels 必须是数组")
+    return session.prove(kind, labels)
+
+
+def _tool_check_proof(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
+    _reject_unknown(args, ["certificate"])
+    return session.verify_proof(args.get("certificate"))
+
+
 def _tool_verify(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any]:
     _reject_unknown(args, ["checks", "tol"])
     checks = args.get("checks")
@@ -221,6 +235,8 @@ HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = 
     "ggb_replay": _tool_replay,
     "ggb_diff": _tool_diff,
     "ggb_verify": _tool_verify,
+    "ggb_prove": _tool_prove,
+    "ggb_check_proof": _tool_check_proof,
     "ggb_clear": _tool_clear,
     "ggb_commands": _tool_commands,
 }

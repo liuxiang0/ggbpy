@@ -89,8 +89,8 @@ def main() -> int:
           tool_bad["ok"] is True and tool_bad["data"]["all_passed"] is False)
 
     names = [t["name"] for t in TOOL_DEFS]
-    check("工具总数 18 且含 ggb_verify",
-          len(names) == 18 and "ggb_verify" in names, str(len(names)))
+    check("工具总数 20 且含 ggb_verify",
+          len(names) == 20 and "ggb_verify" in names, str(len(names)))
     check("检查类型齐备", set(KINDS) == {
         "exists", "point", "value", "boolean", "distance", "angle",
         "midpoint", "collinear", "parallel", "perpendicular", "concyclic"})

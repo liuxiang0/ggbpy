@@ -1,6 +1,6 @@
 """MCP tools/list 的静态 schema（v0）。
 
-覆盖 v0 的 18 个工具；schema 是给客户端的提示，真正的类型校验在
+覆盖 v0 的 20 个工具；schema 是给客户端的提示，真正的类型校验在
 agent/tools.py。
 """
 
@@ -234,6 +234,29 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "tol": {"type": "number", "minimum": 1e-12, "maximum": 1e-2, "default": 1e-7},
             },
             "required": ["checks"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_prove",
+        "description": "Proof-carrying：对 parallel/perpendicular/collinear/concyclic/congruent/concurrent 生成带符号多项式的证书。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["parallel", "perpendicular", "collinear", "concyclic", "congruent", "concurrent"]},
+                "labels": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "string"}},
+            },
+            "required": ["kind", "labels"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ggb_check_proof",
+        "description": "在当前构造上复查 ggb_prove 证书：构造摘要、结论与状态必须一致。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"certificate": {"type": "object", "description": "ggb_prove 返回的证书，或 JSON 文本"}},
+            "required": ["certificate"],
             "additionalProperties": False,
         },
     },
