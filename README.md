@@ -2,7 +2,7 @@
 
 > 用 Python 从头实现的「动态几何 + 代数 + CAS + 3D + 定理证明」一体化教学平台（GeoGebra 启发的交互理念，代码完全原创，BSD-3-Clause）。
 
-`Python 3.12` · `FastAPI` · 原生 HTML5 Canvas（零构建）· **190 条命令** · 检测 **11/11 全绿（2222 断言）**
+`Python 3.12` · `FastAPI` · 原生 HTML5 Canvas（零构建）· **190 条命令** · 检测 **11/11 全绿（2237 断言）**
 
 ---
 
@@ -37,7 +37,7 @@ s=Segment[A,B]  M=Midpoint[A,B]
 - **统计**：8 类统计图（柱 / 直方 / 箱线 / 饼 / 折线 / 散点 / 点图 / 茎叶），可整体拖动；黎曼和。
 - **3D**：点 / 线 / 面 / 球 / 锥 / 柱 / 棱柱 / 棱锥 + 五种正多面体；`Surface` / `SurfaceParam` / `ImplicitSurface`；旋转缩放平移、控制点拖动、画家算法与 hidden-line；真三维度量、`Volume` / `Area`、多种求交与 3D 测量工具。
 - **证明 / 脚本 / 导出**：`AreParallel` 等关系判定 + `Prove`；`Set*` 脚本、自定义宏、`.ggs`；`.ggk` / `.ggb` 保存加载；SVG / PNG / OBJ / STL / glTF 导出与 OBJ / STL / glTF / 图片导入；试卷 HTML、短链接分享。
-- **Agent 适配层**：`agent/` 提供进程内 `AgentSession` 与 stdio MCP（`python -m agent.mcp_server`），21 个工具（M1：checkpoint / render / export / load；M3：replay / diff；方向 4：verify；方向 5：prove / check_proof；方向 6：paper）；M2 增加 Streamable HTTP（`POST /mcp`，Bearer token）与 **50 条黄金任务**（`agent.eval`）、**5 个 share 示例回归**（`test_share_ggk.py`）、**Figure-as-Code**（`.ggc` / replay / diff）、**Python/Jupyter SDK**（`GGBSession` / `_repr_svg_`）、**不变量判卷**（`ggb_verify`）、**Proof-carrying**（`ggb_prove` / 证书校验）、**论文配图**（`ggb_paper`，spec → SVG/PNG + LaTeX）；默认自动取景并显示完整 2D/3D 坐标系（`axes` 可只隐藏显式排除的轴），不依赖 8090；设计见 [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md)。
+- **Agent 适配层**：`agent/` 提供进程内 `AgentSession` 与 stdio MCP（`python -m agent.mcp_server`），21 个工具（M1：checkpoint / render / export / load；M3：replay / diff；方向 4：verify；方向 5：prove / check_proof；方向 6：paper）；M2 增加 Streamable HTTP（`POST /mcp`，Bearer token）与 **50 条黄金任务**（`agent.eval`）、**5 个 share 示例回归**（`test_share_ggk.py`）、**Figure-as-Code**（`.ggc` / replay / diff）、**Python/Jupyter SDK**（`GGBSession` / `_repr_svg_`）、**不变量判卷**（`ggb_verify`）、**Proof-carrying**（`ggb_prove` / 证书校验）、**论文配图**（`ggb_paper`，spec → SVG/PNG + LaTeX）、**Agent 基准**（`python3 -m agent.bench`，支持外部候选命令）；默认自动取景并显示完整 2D/3D 坐标系（`axes` 可只隐藏显式排除的轴），不依赖 8090；设计见 [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md)。
 - **界面**：中 / EN（各 **228** 条，检测锁定键集合）、明暗主题、移动端、Retina；对象列表行内编辑、虚拟数学键盘。
 
 ## ⚠️ 限制与边界（由检测矩阵锁定）
@@ -64,7 +64,7 @@ s=Segment[A,B]  M=Midpoint[A,B]
 ## 🧪 检测与质量
 
 ```bash
-bash devtools/run_all_detection.sh     # 全量 11 步 / 2222 断言（提交前门禁，服务在 8090）
+bash devtools/run_all_detection.sh     # 全量 11 步 / 2237 断言（提交前门禁，服务在 8090）
 bash devtools/run_scope.sh quick       # 迭代：registry + kernel2d + core + docs + agent（~4–5s）
 bash devtools/run_scope.sh docs        # 纯文档
 bash devtools/run_scope.sh agent       # Agent 适配层（Session/MCP，不需要服务）
@@ -76,7 +76,7 @@ bash devtools/run_scope.sh agent       # Agent 适配层（Session/MCP，不需�
 
 `kernel/` 平台无关内核（`elements.py` 对象模型、`construction.py` DAG/撤销/序列化、`registry.py` 命令单一来源、`commands*.py`、`tolerance.py`、`memo.py`、`cas.py` / `prover.py`）；`server/main.py` FastAPI 服务；`server/static/` 零构建前端；`devtools/` 检测矩阵；`agent/` Agent 适配层（Session/MCP）；`share/figures/` 示例。
 
-Agent/MCP 适配层已实现 M1 + M2 HTTP + 黄金任务 + share 回归 + Figure-as-Code + SDK + 不变量判卷（进程内 Session、21 工具、stdio / Streamable HTTP + token、50 条评测、5 个真实 .ggk、默认坐标系/自动取景、`.ggc` 可重放/可 diff、`GGBSession` 可在 Jupyter 直接显示、`ggb_paper` 出论文配图）；设计见 [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md)。
+Agent/MCP 适配层已实现 M1 + M2 HTTP + 黄金任务 + share 回归 + Figure-as-Code + SDK + 不变量判卷（进程内 Session、21 工具、stdio / Streamable HTTP + token、50 条评测、5 个真实 .ggk、默认坐标系/自动取景、`.ggc` 可重放/可 diff、`GGBSession` 可在 Jupyter 直接显示、`ggb_paper` 出论文配图、`agent.bench` 可评测外部候选命令）；设计见 [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md)。
 
 核心：对象挂在依赖图上 → 拖动自由点沿拓扑序增量重算；编辑沿依赖链传播并保留样式，全部操作可撤销/重做（快照式）。
 
