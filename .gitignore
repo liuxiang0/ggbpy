@@ -1,6 +1,4 @@
 
-!devtools/verify_2d_ui_matrix.js
-!devtools/verify_3d_ui_matrix.js
 !share/.gitkeep
 # --- OS / 编辑器 ---
 # --- Python ---
@@ -61,3 +59,5 @@ tmp_*
 venv/
 devtools/verify*.js
 devtools/verify_*.js
+!devtools/verify_2d_ui_matrix.js
+!devtools/verify_3d_ui_matrix.js
