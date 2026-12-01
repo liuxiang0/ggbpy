@@ -1,6 +1,55 @@
 """给 Agent 的构造手册：常用模式与错误规避（MCP resource `ggbpy://cookbook`）。"""
 
-COOKBOOK = """# ggbpy 构造手册（Agent 用）
+from kernel import registry, signatures
+
+_GUIDE = """## 图元/命令速查（先看这里）
+
+不确定命令名时，先调用 `ggb_commands(query="关键词")`，或读本节/文末全量索引；
+**不要凭记忆发明命令**。立方体等 3D 图元必须用 3D 命令，不要手工拼顶点和棱。
+
+### 2D 基本图形
+- 点：`A=(1,2)`；`Midpoint[A,B]`；`Intersect[l1,l2]`
+- 线：`Segment[A,B]`、`Line[A,B]`（无限直线）、`Ray[A,B]`、`Vector[A,B]`
+- 圆/弧：`Circle[O,r]` / `Circle[O,A]`、`Semicircle[A,B]`、`Arc[起点,终点,圆心]`、`Sector[...]`
+- 多边形：`Polygon[A,B,C,…]`、`Polyline[...]`、`RegularPolygon[...]`、`RigidPolygon[...]`
+- 圆锥曲线：`Ellipse[...]`、`Hyperbola[...]`、`Parabola[...]`、`Conic[...]`
+- 构造：`Perpendicular[P,l]`、`Foot[P,l]`、`PerpendicularBisector[A,B]`、`AngleBisector[...]`、`Tangent[...]`、`Incircle[A,B,C]`、`Circumcircle[A,B,C]`
+
+### 3D 图元（点写成 `(x,y,z)`）
+- **立方体**：`Cube[点, 点]`，两点是一条棱的两端；也支持 `Cube[线段]`、`Cube[正方形]`
+- 棱柱/棱锥：`Prism[点,点,点]`、`Pyramid[点,点,点]`、`Tetrahedron[点,点,点]`
+- 正多面体：`Octahedron[中心,半径点,方向点]`、`Dodecahedron[...]`、`Icosahedron[...]`、`Hexahedron[...]`
+- 曲面体：`Sphere[球心,半径]`、`Cone[底心,底半径点,顶点]`、`Cylinder[底心,底半径点,顶心]`
+- 平面/曲面：`Plane[A,B,C]`、`Surface[z=f(x,y),…]`、`SurfaceParam[...]`、`ImplicitSurface[...]`
+- 点云/网格：`ConvexHull[{点…}]`、`FitPlane[{点…}]`、`FitSphere[{点…}]`、`Mesh[id]`
+
+### 变换 / 度量 / 代数
+- 变换：`Translate[对象,向量]`、`Rotate[对象,角,中心]`、`Reflect[对象,线]`、`Dilate[对象,比例,中心]`、`Invert[...]`
+- 度量：`Distance[A,B]`、`Length[对象]`、`Perimeter[封闭图形]`、`Area[对象]`、`Angle[A,O,B]`、`Slope[l]`、`Radius[c]`、`Volume[solid]`、`SurfaceArea[solid]`
+- 代数/CAS：`Solve[...]`、`NSolve[...]`、`Derivative[...]`、`Integral[...]`、`Limit[...]`、`Substitute[...]`、`Root[...]`、`Extremum[...]`
+- 统计：`Mean[...]`、`Median[...]`、`Variance[...]`、`Stdev[...]`、`Histogram[...]`、`BoxPlot[...]`
+- 控件/样式：`Slider[...]`、`Button[...]`、`CheckBox[...]`、`InputBox[...]`、`SetColor[对象,"颜色"]`、`SetCaption[...]`、`SetScript[...]`
+
+"""
+
+
+def _catalog() -> str:
+    sigs = signatures.all_signatures(registry.COMMANDS.keys(), registry.DISPLAY_NAMES)
+    aliases = {}
+    for alias, name in registry.ALIASES.items():
+        aliases.setdefault(name, []).append(alias)
+    lines = ["## 全量命令索引（%d 条）" % len(registry.COMMANDS), ""]
+    lines.append("> 不确定时按名称/别名搜索；签名里的 `?` 表示可选，`…` 表示可追加。")
+    lines.append("")
+    for name in sorted(registry.COMMANDS, key=lambda n: registry.DISPLAY_NAMES.get(n, n).casefold()):
+        display = registry.DISPLAY_NAMES.get(name, name)
+        sig = sigs.get(name, display + "[…]")
+        als = "、".join(sorted(aliases.get(name, [])))
+        suffix = "；别名：" + als if als else ""
+        lines.append("- `%s` — %s%s" % (sig, registry.RESULT_KINDS.get(name, ""), suffix))
+    return "\n".join(lines) + "\n"
+
+COOKBOOK = _GUIDE + """# ggbpy 构造手册（Agent 用）
 
 ## 推荐流程
 1. `ggb_validate` 试跑全部命令，检查 `data.valid` 与 `data.results`（外层 ok 现在与 valid 对齐）。
@@ -44,3 +93,5 @@ COOKBOOK = """# ggbpy 构造手册（Agent 用）
 - E_VALIDATION：ggb_validate 有失败行；看 data.results。
 - E_LABEL_EXISTS：换标签或 inspect。
 """
+
+COOKBOOK = COOKBOOK + "\n" + _catalog()

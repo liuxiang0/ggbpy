@@ -1,6 +1,6 @@
 """MCP tools/list 的静态 schema（v0）。
 
-覆盖 v0 的 20 个工具；schema 是给客户端的提示，真正的类型校验在
+覆盖 v0 的 21 个工具；schema 是给客户端的提示，真正的类型校验在
 agent/tools.py。
 """
 
@@ -16,7 +16,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
     },
     {
         "name": "ggb_apply",
-        "description": "执行单条 ggbpy 命令（如 A=(1,1) / s=Segment[A,B]）。dry_run=true 只试跑不改变状态。",
+        "description": "执行单条 ggbpy 命令（如 A=(1,1) / s=Segment[A,B]）。不确定命令时先用 ggb_commands 查签名；dry_run=true 只试跑不改变状态。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -29,7 +29,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
     },
     {
         "name": "ggb_batch",
-        "description": "批量执行命令。默认 atomic=true：任一行失败整体回滚并还原撤销栈；atomic=false 与 /api/batch 一致（错误行继续）。",
+        "description": "批量执行命令。不确定命令时先用 ggb_commands 查签名；默认 atomic=true：任一行失败整体回滚并还原撤销栈；atomic=false 与 /api/batch 一致（错误行继续）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -294,12 +294,12 @@ TOOL_DEFS: List[Dict[str, Any]] = [
     },
     {
         "name": "ggb_commands",
-        "description": "检索命令目录（名称/显示名/别名/签名），用于发现 190 条命令。",
+        "description": "检索命令目录（名称/显示名/别名/签名）。不确定命令时必须先查；省略 query 返回全部（最多 190），query 支持中文别名/用途关键词。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "大小写不敏感的子串"},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 190, "default": 50},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 190, "default": 190},
             },
             "additionalProperties": False,
         },

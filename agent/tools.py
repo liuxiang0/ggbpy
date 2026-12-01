@@ -230,7 +230,7 @@ def _tool_commands(session: AgentSession, args: Dict[str, Any]) -> Dict[str, Any
     query = args.get("query")
     if query is not None and not isinstance(query, str):
         raise AgentError("E_BAD_ARGS", "query 必须是字符串")
-    return session.commands(query, _opt_int(args, "limit", 50))
+    return session.commands(query, _opt_int(args, "limit", 190))
 
 
 HANDLERS: Dict[str, Callable[[AgentSession, Dict[str, Any]], Dict[str, Any]]] = {

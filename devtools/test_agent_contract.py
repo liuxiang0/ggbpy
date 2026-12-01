@@ -92,6 +92,8 @@ def main() -> int:
     check("F 交点 x=16/3", abs(f_value[0] - 16.0 / 3.0) < 1e-9, str(f_value))
     check("手册含 Dilate 规则", "Dilate" in COOKBOOK and "元组后有多余内容" in COOKBOOK)
     check("手册含坐标轴约定", "axes" in COOKBOOK and "不要 y 轴" in COOKBOOK)
+    check("手册含 3D 图元速查（Cube）", "### 3D 图元" in COOKBOOK and "Cube[点, 点]" in COOKBOOK)
+    check("手册含全量命令索引", "## 全量命令索引" in COOKBOOK and "Cube[点, 点]" in COOKBOOK)
 
     print("\n=== 结果: %d 通过 / %d 失败 ===" % (PASS, FAIL))
     if FAILED:
