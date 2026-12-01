@@ -24,6 +24,15 @@ window.GGB_HIT = (function () {
 
       var conicPathPts = env.conicPathPts;   // 由 app.js 注入（属于其他模块）
 
+      function screenInPoly(px, py, pts) {
+        var inside = false;
+        for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+          if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+        }
+        return inside;
+      }
+
       function unproj3(sx, sy, z) {
         var COORD = env.get('COORD'), cam = env.get('cam'), cssH = env.get('cssH'), cssW = env.get('cssW'), ortho3d = env.get('ortho3d'), view3dMode = env.get('view3dMode');
         var W = cssW, H = cssH;
@@ -86,17 +95,29 @@ window.GGB_HIT = (function () {
               var d2 = distToSeg(sx, sy, p1.x, p1.y, p2.x, p2.y);
               if (d2 <= 10 && d2 < bestD) { bestD = d2; best = e; }
             }
+            // 面内部也可拾取（拖动入口 hitObjectForDrag3d 已有；这里让点击选中也一致）
+            for (var fci = 0; fci < (dt.faces || []).length; fci++) {
+              var fpoly = [], fIdx = dt.faces[fci];
+              for (var fvi = 0; fvi < fIdx.length; fvi++) {
+                var fpr = proj3(vs[fIdx[fvi]]);
+                fpoly.push([fpr.x, fpr.y]);
+              }
+              if (screenInPoly(sx, sy, fpoly)) { bestD = 0; best = e; break; }
+            }
           } else if (e.objtype === 'plane') {
             var a3 = [dt.ax, dt.ay, dt.az], u3 = [dt.ux, dt.uy, dt.uz], v3 = [dt.vx, dt.vy, dt.vz];
             var quad = [[a3[0], a3[1], a3[2]],
                         [a3[0] + u3[0], a3[1] + u3[1], a3[2] + u3[2]],
                         [a3[0] + u3[0] + v3[0], a3[1] + u3[1] + v3[1], a3[2] + u3[2] + v3[2]],
                         [a3[0] + v3[0], a3[1] + v3[1], a3[2] + v3[2]]];
+            var pquad = [];
             for (var qi = 0; qi < 4; qi++) {
               var pa = proj3(quad[qi]), pb = proj3(quad[(qi + 1) % 4]);
+              pquad.push([pa.x, pa.y]);
               var dq = distToSeg(sx, sy, pa.x, pa.y, pb.x, pb.y);
               if (dq <= 10 && dq < bestD) { bestD = dq; best = e; }
             }
+            if (screenInPoly(sx, sy, pquad)) { bestD = 0; best = e; }
           } else if (e.objtype === 'segment') {
             var s1 = proj3([dt.x1, dt.y1, dt.z1]), s2 = proj3([dt.x2, dt.y2, dt.z2]);
             var ds = distToSeg(sx, sy, s1.x, s1.y, s2.x, s2.y);
@@ -117,6 +138,65 @@ window.GGB_HIT = (function () {
                                   distToSeg(sx, sy, prB.x, prB.y, prC.x, prC.y));
                 if (dS <= 10 && dS < bestD) { bestD = dS; best = e; }
               }
+            }
+            var cpr = proj3([sc[0], sc[1], sc[2]]);
+            var crad = sr * Math.min(env.get('cssW'), env.get('cssH')) * 0.42 / env.get('cam').r;
+            if (Math.hypot(cpr.x - sx, cpr.y - sy) <= crad) { bestD = 0; best = e; }
+          } else if (e.objtype === 'line2d' || e.objtype === 'line3d') {
+            var l1 = proj3([dt.x1, dt.y1, dt.z1 || 0]), l2 = proj3([dt.x2, dt.y2, dt.z2 || 0]);
+            var dl = distToSeg(sx, sy, l1.x, l1.y, l2.x, l2.y);
+            if (dl <= 10 && dl < bestD) { bestD = dl; best = e; }
+          } else if (e.objtype === 'vector2d') {
+            var v1 = proj3([dt.sx, dt.sy, dt.sz || 0]);
+            var v2 = proj3([dt.sx + dt.dx, dt.sy + dt.dy, (dt.sz || 0) + (dt.dz || 0)]);
+            var dv = distToSeg(sx, sy, v1.x, v1.y, v2.x, v2.y);
+            if (dv <= 10 && dv < bestD) { bestD = dv; best = e; }
+          } else if (e.objtype === 'circle2d') {
+            var cc = [dt.cx || 0, dt.cy || 0, dt.cz || 0], cr = dt.r || 0, prevC2 = null;
+            for (var ci2b = 0; ci2b <= 48; ci2b++) {
+              var th2b = 2 * Math.PI * ci2b / 48;
+              var prc = proj3([cc[0] + cr * Math.cos(th2b), cc[1] + cr * Math.sin(th2b), cc[2]]);
+              if (prevC2) {
+                var dc2 = distToSeg(sx, sy, prevC2.x, prevC2.y, prc.x, prc.y);
+                if (dc2 <= 10 && dc2 < bestD) { bestD = dc2; best = e; }
+              }
+              prevC2 = prc;
+            }
+          } else if (e.objtype === 'circle3d') {
+            var c3c = [dt.cx, dt.cy, dt.cz], u3c = dt.u || [1, 0, 0], v3c = dt.v || [0, 1, 0], prevC3 = null;
+            for (var ci3b = 0; ci3b <= 64; ci3b++) {
+              var th3b = 2 * Math.PI * ci3b / 64;
+              var pt3b = [c3c[0] + dt.r * (Math.cos(th3b) * u3c[0] + Math.sin(th3b) * v3c[0]),
+                          c3c[1] + dt.r * (Math.cos(th3b) * u3c[1] + Math.sin(th3b) * v3c[1]),
+                          c3c[2] + dt.r * (Math.cos(th3b) * u3c[2] + Math.sin(th3b) * v3c[2])];
+              var prc3 = proj3(pt3b);
+              if (prevC3) {
+                var dc3 = distToSeg(sx, sy, prevC3.x, prevC3.y, prc3.x, prc3.y);
+                if (dc3 <= 10 && dc3 < bestD) { bestD = dc3; best = e; }
+              }
+              prevC3 = prc3;
+            }
+          } else if (e.objtype === 'polygon2d' || e.objtype === 'section') {
+            var ppts = dt.pts || [], ppoly2 = [];
+            for (var ppi = 0; ppi < ppts.length; ppi++) {
+              ppoly2.push([proj3(ppts[ppi]).x, proj3(ppts[ppi]).y]);
+            }
+            for (var ppe = 0; ppe < ppoly2.length; ppe++) {
+              var ppa = ppoly2[ppe], ppb = ppoly2[(ppe + 1) % ppoly2.length];
+              var dpp = distToSeg(sx, sy, ppa[0], ppa[1], ppb[0], ppb[1]);
+              if (dpp <= 10 && dpp < bestD) { bestD = dpp; best = e; }
+            }
+            if (screenInPoly(sx, sy, ppoly2)) { bestD = 0; best = e; }
+          } else if (e.objtype === 'polyline2d' || e.objtype === 'curve3d') {
+            var segs3 = e.objtype === 'curve3d' ? (dt.segs || []) : [];
+            if (e.objtype === 'polyline2d') {
+              var pls = dt.pts || [];
+              for (var pli = 0; pli + 1 < pls.length; pli++) segs3.push([pls[pli], pls[pli + 1]]);
+            }
+            for (var si2 = 0; si2 < segs3.length; si2++) {
+              var q1 = proj3(segs3[si2][0]), q2 = proj3(segs3[si2][1]);
+              var dq2 = distToSeg(sx, sy, q1.x, q1.y, q2.x, q2.y);
+              if (dq2 <= 10 && dq2 < bestD) { bestD = dq2; best = e; }
             }
           }
         }

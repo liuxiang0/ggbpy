@@ -13,6 +13,44 @@ window.GGB_SCENE = (function () {
     var get = env.get, set = env.set;
     var line3 = env.line3, proj3 = env.proj3, selectMeshFaces = env.selectMeshFaces;
 
+    function labelAnchor3(e) {
+      var dt = e.data || {};
+      var i, sx = 0, sy = 0, sz = 0, n = 0;
+      if (e.objtype === 'cube' || e.objtype === 'polyhedron') {
+        var vs = dt.verts || [];
+        if (!vs.length) return null;
+        for (i = 0; i < vs.length; i++) { sx += vs[i][0]; sy += vs[i][1]; sz += vs[i][2]; n++; }
+        return [sx / n, sy / n, sz / n];
+      }
+      if (e.objtype === 'plane') {
+        return [dt.ax + (dt.ux || 0) / 2 + (dt.vx || 0) / 2,
+                dt.ay + (dt.uy || 0) / 2 + (dt.vy || 0) / 2,
+                dt.az + (dt.uz || 0) / 2 + (dt.vz || 0) / 2];
+      }
+      if (e.objtype === 'sphere') return [dt.cx, dt.cy, dt.cz];
+      if (e.objtype === 'segment' || e.objtype === 'line2d' || e.objtype === 'line3d')
+        return [(dt.x1 + dt.x2) / 2, (dt.y1 + dt.y2) / 2, ((dt.z1 || 0) + (dt.z2 || 0)) / 2];
+      if (e.objtype === 'vector2d') return [dt.sx + dt.dx / 2, dt.sy + dt.dy / 2, (dt.sz || 0) + (dt.dz || 0) / 2];
+      if (e.objtype === 'circle2d' || e.objtype === 'circle3d') return [dt.cx, dt.cy, dt.cz || 0];
+      if (e.objtype === 'curve3d') {
+        var cs = dt.segs || [];
+        if (!cs.length) return null;
+        return [(cs[0][0][0] + cs[0][1][0]) / 2, (cs[0][0][1] + cs[0][1][1]) / 2,
+                ((cs[0][0][2] || 0) + (cs[0][1][2] || 0)) / 2];
+      }
+      if (e.objtype === 'polygon2d' || e.objtype === 'section') {
+        var ps = dt.pts || [];
+        if (!ps.length) return null;
+        for (i = 0; i < ps.length; i++) { sx += ps[i][0]; sy += ps[i][1]; sz += ps[i][2] || 0; n++; }
+        return [sx / n, sy / n, sz / n];
+      }
+      if (e.objtype === 'polyline2d') {
+        var pl = dt.pts || [];
+        return pl.length ? [pl[0][0], pl[0][1], pl[0][2] || 0] : null;
+      }
+      return null;
+    }
+
     function drawScene() {
       var C = get('C'), ctx3 = get('ctx3'), els3d = get('els3d'), selected3d = get('selected3d');
       var MESH_EDGE_BUDGET = get('MESH_EDGE_BUDGET'), OCCLUSION_BUDGET = get('OCCLUSION_BUDGET');
@@ -224,6 +262,23 @@ window.GGB_SCENE = (function () {
         }
       }
       ctx3.font = '13px sans-serif';
+      var labelsDrawn = [];
+      for (var oi = 0; oi < els3d.length; oi++) {
+        var oe = els3d[oi];
+        if (!oe.label || oe.visible === false || oe.kind === 'point') continue;
+        var ap = labelAnchor3(oe);
+        if (!ap) continue;
+        var lp = proj3(ap);
+        if (!isFinite(lp.x) || !isFinite(lp.y)) continue;
+        var selO = (selected3d === oe.label);
+        labelsDrawn.push({ label: oe.label, x: lp.x, y: lp.y, kind: 'object', selected: selO });
+        ctx3.font = selO ? 'bold 13px sans-serif' : '13px sans-serif';
+        ctx3.fillStyle = selO ? '#f59e0b' : C.text;
+        ctx3.strokeStyle = 'rgba(255,255,255,.88)';
+        ctx3.lineWidth = 3;
+        ctx3.strokeText(oe.label, lp.x + 8, lp.y - 8);
+        ctx3.fillText(oe.label, lp.x + 8, lp.y - 8);
+      }
       for (var pi = 0; pi < pts.length; pi++) {
         var pt = pts[pi];
         var selPt = (selected3d === pt.label);
@@ -260,8 +315,10 @@ window.GGB_SCENE = (function () {
         }
         ctx3.fillStyle = selPt ? '#f59e0b' : C.text;
         ctx3.font = selPt ? 'bold 13px sans-serif' : '13px sans-serif';
+        labelsDrawn.push({ label: pt.label, x: pt.x, y: pt.y, kind: 'point', selected: selPt });
         ctx3.fillText(pt.label, pt.x + 8, pt.y - 5);
       }
+      set('dbgLabels3d', labelsDrawn);
     }
 
     return { drawScene: drawScene };

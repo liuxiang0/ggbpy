@@ -237,6 +237,7 @@
       case 'dbgOccTests': return dbgOccTests;
       case 'dbgLastFaces': return dbgLastFaces;
       case 'dbgLastSegs': return dbgLastSegs;
+      case 'dbgLabels3d': return dbgLabels3d;
       case 'MESH_EDGE_BUDGET': return MESH_EDGE_BUDGET;
       case 'OCCLUSION_BUDGET': return OCCLUSION_BUDGET;
       case 'cssH': return cssH;
@@ -280,6 +281,7 @@
     if (k === 'dbgOccTests') { dbgOccTests = v; return; }
     if (k === 'dbgLastFaces') { dbgLastFaces = v; return; }
     if (k === 'dbgLastSegs') { dbgLastSegs = v; return; }
+    if (k === 'dbgLabels3d') { dbgLabels3d = v; return; }
 
     if (k === 'toolSel3d') { toolSel3d = v; return; }    if (k === 'elements') { elements = v; return; }
     if (k === 'pendingImage') { pendingImage = v; return; }
@@ -1493,7 +1495,7 @@
   // 左下角微缩坐标轴：用当前相机的旋转方向画三条短轴 + 标签（屏幕固定位置）
   // 大网格渲染预算：面数超限时只画面积最大的面（LOD，保轮廓），
   // 并跳过 O(边×面) 的 hidden-line 遮挡测试，避免等值面/参数曲面卡死。
-  var dbgProjCalls = 0, dbgOccTests = 0, dbgLastFaces = 0, dbgLastSegs = 0, dbgProjReuse = 0;
+  var dbgProjCalls = 0, dbgOccTests = 0, dbgLastFaces = 0, dbgLastSegs = 0, dbgProjReuse = 0, dbgLabels3d = [];
   var MESH_FACE_BUDGET = 2000;
   var MESH_EDGE_BUDGET = 4000;
   var OCCLUSION_BUDGET = 150000;
@@ -1565,6 +1567,10 @@
     gridStep: function () { return niceStep(); },
     camState: function () { return { r: cam.r, theta: cam.theta, phi: cam.phi, tx: cam.tx, ty: cam.ty, tz: cam.tz }; },
     proj3At: function (p) { return proj3([p[0], p[1], p[2]]); },   // 3D 世界坐标 → 画布屏幕坐标（检测用）
+    hitObject3dAt: function (sx, sy) { var e = hitObject3d(sx, sy); return e ? e.label : null; },
+    hitObjectForDrag3dAt: function (sx, sy) { var e = hitObjectForDrag3d(sx, sy); return e ? e.label : null; },
+    selected3dLabel: function () { return selected3d; },
+    labels3d: function () { return (dbgLabels3d || []).slice(); },
     // pointerdown 早退点集中快照（定位「画布点击/拖动无反应」这类问题的唯一入口）
     panelState: function () {
       return { activeTool: activeTool, toolBusy: !!toolBusy, queue: (toolPointQueue || []).length,

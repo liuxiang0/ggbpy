@@ -2,7 +2,7 @@
 
 > 用 Python 从头实现的「动态几何 + 代数 + CAS + 3D + 定理证明」一体化教学平台（GeoGebra 启发的交互理念，代码完全原创，BSD-3-Clause）。
 
-`Python 3.12` · `FastAPI` · 原生 HTML5 Canvas（零构建）· **190 条命令** · 检测 **11/11 全绿（2239 断言）**
+`Python 3.12` · `FastAPI` · 原生 HTML5 Canvas（零构建）· **190 条命令** · 检测 **11/11 全绿（2245 断言）**
 
 ---
 
@@ -64,7 +64,7 @@ s=Segment[A,B]  M=Midpoint[A,B]
 ## 🧪 检测与质量
 
 ```bash
-bash devtools/run_all_detection.sh     # 全量 11 步 / 2239 断言（提交前门禁，服务在 8090）
+bash devtools/run_all_detection.sh     # 全量 11 步 / 2245 断言（提交前门禁，服务在 8090）
 bash devtools/run_scope.sh quick       # 迭代：registry + kernel2d + core + docs + agent（~4–5s）
 bash devtools/run_scope.sh docs        # 纯文档
 bash devtools/run_scope.sh agent       # Agent 适配层（Session/MCP，不需要服务）
